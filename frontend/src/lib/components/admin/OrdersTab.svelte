@@ -5,7 +5,13 @@
 	import { showToast } from '$lib/stores/toast.js';
 	import { formatDateTimeUA, formatUAH, getOrderStatusStyle } from '$lib/utils.js';
 
-	let { orders = [], onRefresh, onOpenCustomerInCrm } = $props();
+	let {
+		orders = [],
+		canViewCosts = true,
+		canOpenCrm = true,
+		onRefresh,
+		onOpenCustomerInCrm
+	} = $props();
 
 	let search = $state('');
 	let statusFilter = $state('all');
@@ -102,7 +108,7 @@
 		<button
 			type="button"
 			onclick={() => {
-				exportOrdersToExcel(orders);
+				exportOrdersToExcel(orders, canViewCosts);
 				showToast(`Експортовано ${orders.length} замовлень у Excel!`);
 			}}
 			class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md shadow-emerald-600/20 transition"
@@ -129,11 +135,17 @@
 			<div class="text-[11px] text-blue-700 mt-0.5">Мають попередні замовлення в CRM</div>
 		</div>
 		<div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm bg-emerald-50/40">
-			<div class="text-xs font-semibold text-emerald-900">Виторг / 🔒 Чистий прибуток</div>
-			<div class="text-lg font-extrabold text-slate-900 mt-1">{formatUAH(kpis.activeRevenue)}</div>
-			<div class="text-xs font-extrabold text-emerald-700 mt-0.5">
-				Прибуток: +{formatUAH(kpis.activeNetProfit)}
+			<div class="text-xs font-semibold text-emerald-900">
+				{canViewCosts ? 'Виторг / 🔒 Чистий прибуток' : 'Активний виторг замовлень'}
 			</div>
+			<div class="text-lg font-extrabold text-slate-900 mt-1">{formatUAH(kpis.activeRevenue)}</div>
+			{#if canViewCosts}
+				<div class="text-xs font-extrabold text-emerald-700 mt-0.5">
+					Прибуток: +{formatUAH(kpis.activeNetProfit)}
+				</div>
+			{:else}
+				<div class="text-[11px] text-emerald-700 mt-0.5">Сума без скасованих замовлень</div>
+			{/if}
 		</div>
 	</div>
 
@@ -231,13 +243,15 @@
 								{/each}
 							</select>
 
-							<button
-								type="button"
-								onclick={() => onOpenCustomerInCrm?.(ord)}
-								class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition"
-							>
-								👤 Картка в CRM
-							</button>
+							{#if canOpenCrm}
+								<button
+									type="button"
+									onclick={() => onOpenCustomerInCrm?.(ord)}
+									class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition"
+								>
+									👤 Картка в CRM
+								</button>
+							{/if}
 
 							<button
 								type="button"
@@ -349,12 +363,14 @@
 								<div
 									class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs"
 								>
-									<div
-										class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 font-semibold"
-									>
-										🔒 Собівартість: <strong>{formatUAH(ord.totalCost || 0)}</strong> • Чистий прибуток:
-										<strong class="text-emerald-700">+{formatUAH(ord.totalProfit || 0)}</strong>
-									</div>
+									{#if canViewCosts}
+										<div
+											class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 font-semibold"
+										>
+											🔒 Собівартість: <strong>{formatUAH(ord.totalCost || 0)}</strong> • Чистий прибуток:
+											<strong class="text-emerald-700">+{formatUAH(ord.totalProfit || 0)}</strong>
+										</div>
+									{/if}
 									<div class="text-right ml-auto">
 										<span class="text-slate-500 mr-1.5">Сума замовлення:</span>
 										<span class="text-lg font-extrabold text-slate-900"

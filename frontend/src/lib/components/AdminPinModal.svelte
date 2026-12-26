@@ -5,16 +5,19 @@
 
 	let { open = false, onClose, onAuthenticated } = $props();
 
-	let pin = $state('');
+	let username = $state('admin');
+	let password = $state('');
+	let showPassword = $state(false);
 	let errorMsg = $state('');
 	let loading = $state(false);
-	let inputEl = $state(null);
+	let passInputEl = $state(null);
 
 	$effect(() => {
 		if (open) {
-			pin = '';
+			password = '';
+			showPassword = false;
 			errorMsg = '';
-			setTimeout(() => inputEl?.focus(), 60);
+			setTimeout(() => passInputEl?.focus(), 60);
 		}
 	});
 
@@ -23,14 +26,15 @@
 		errorMsg = '';
 		loading = true;
 		try {
-			const res = await api.loginAdmin(pin.trim());
+			const res = await api.loginAdmin(username.trim() || 'admin', password.trim());
 			setAdminToken(res.token);
-			showToast('Вітаємо в Кабінеті адміністратора БРЕКЗІТ ТРЕЙД!');
-			onAuthenticated?.();
+			const disp = res.user?.displayName || res.user?.username || 'Адміністратор';
+			showToast(`Вітаємо в кабінеті, ${disp}!`);
+			onAuthenticated?.(res.user);
 		} catch (err) {
-			errorMsg = err.message || 'Невірний PIN-код. Спробуйте ще раз.';
-			pin = '';
-			inputEl?.focus();
+			errorMsg = err.message || 'Невірний логін або пароль.';
+			password = '';
+			passInputEl?.focus();
 		} finally {
 			loading = false;
 		}
@@ -54,11 +58,11 @@
 					<div
 						class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center"
 					>
-						<Icon name="lock" class="w-5 h-5" />
+						<Icon name="shield-check" class="w-5 h-5" />
 					</div>
 					<div>
-						<h3 class="font-extrabold text-sm">Доступ адміністратора</h3>
-						<p class="text-[11px] text-slate-400">BREXITRADE ERP / CRM</p>
+						<h3 class="font-extrabold text-sm">Вхід у кабінет ERP / CRM</h3>
+						<p class="text-[11px] text-slate-400">Захищено bcrypt • Brute-Force Lockout</p>
 					</div>
 				</div>
 				<button
@@ -72,23 +76,52 @@
 
 			<form onsubmit={handleSubmit} class="space-y-3">
 				<div>
-					<label class="block text-xs font-semibold text-slate-300 mb-1.5" for="adminPinField">
-						Введіть PIN-код адміністратора:
+					<label class="block text-xs font-semibold text-slate-300 mb-1" for="adminUserField">
+						Логін користувача / адміністратора:
 					</label>
 					<input
-						bind:this={inputEl}
-						id="adminPinField"
-						type="password"
-						inputmode="numeric"
-						maxlength="16"
-						bind:value={pin}
-						placeholder="••••••••"
-						class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-center text-lg font-extrabold tracking-widest text-white focus:outline-none focus:border-emerald-500"
+						id="adminUserField"
+						type="text"
+						required
+						autocomplete="username"
+						bind:value={username}
+						placeholder="admin"
+						class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold text-white focus:outline-none focus:border-emerald-500"
 					/>
+				</div>
+
+				<div>
+					<label class="block text-xs font-semibold text-slate-300 mb-1" for="adminPassField">
+						Пароль доступу:
+					</label>
+					<div class="relative">
+						<input
+							bind:this={passInputEl}
+							id="adminPassField"
+							type={showPassword ? 'text' : 'password'}
+							required
+							maxlength="128"
+							autocomplete="current-password"
+							bind:value={password}
+							placeholder="••••••••••••"
+							class="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold text-white focus:outline-none focus:border-emerald-500"
+						/>
+						<button
+							type="button"
+							onclick={() => (showPassword = !showPassword)}
+							class="absolute right-2.5 top-2.5 text-slate-400 hover:text-white"
+							aria-label="Показати пароль"
+						>
+							<Icon name={showPassword ? 'eye-off' : 'eye'} class="w-4 h-4" />
+						</button>
+					</div>
 					{#if errorMsg}
-						<p class="text-xs text-rose-400 font-semibold mt-1.5 text-center">{errorMsg}</p>
+						<p class="text-xs text-rose-400 font-semibold mt-2 text-center leading-snug">
+							{errorMsg}
+						</p>
 					{/if}
 				</div>
+
 				<button
 					type="submit"
 					disabled={loading}

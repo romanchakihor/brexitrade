@@ -5,7 +5,13 @@
 	import { showToast } from '$lib/stores/toast.js';
 	import { formatDateTimeUA, formatUAH, getOrderStatusStyle } from '$lib/utils.js';
 
-	let { customers = [], highlightCustomerId = null, onClearHighlight, onRefresh } = $props();
+	let {
+		customers = [],
+		canViewCosts = true,
+		highlightCustomerId = null,
+		onClearHighlight,
+		onRefresh
+	} = $props();
 
 	let search = $state('');
 	let segment = $state('all');
@@ -163,7 +169,7 @@
 			<button
 				type="button"
 				onclick={() => {
-					exportCrmCustomersToExcel(customers);
+					exportCrmCustomersToExcel(customers, canViewCosts);
 					showToast(`Експортовано базу покупців CRM (${customers.length} клієнтів) у Excel!`);
 				}}
 				class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md shadow-emerald-600/20 transition"
@@ -188,9 +194,13 @@
 		<div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm bg-emerald-50/40">
 			<div class="text-xs font-semibold text-emerald-900">Загальний виторг бази (LTV)</div>
 			<div class="text-2xl font-extrabold text-emerald-700 mt-1">{formatUAH(kpis.totalLtv)}</div>
-			<div class="text-[11px] text-emerald-800 font-bold mt-0.5">
-				🔒 Чистий прибуток: +{formatUAH(kpis.totalNetProfit)}
-			</div>
+			{#if canViewCosts}
+				<div class="text-[11px] text-emerald-800 font-bold mt-0.5">
+					🔒 Чистий прибуток: +{formatUAH(kpis.totalNetProfit)}
+				</div>
+			{:else}
+				<div class="text-[11px] text-emerald-700 mt-0.5">Сумарні покупки клієнтів</div>
+			{/if}
 		</div>
 		<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
 			<div class="text-xs font-semibold text-slate-500">Середній чек / Середній LTV</div>
@@ -313,14 +323,16 @@
 								<div class="text-[10px] uppercase font-bold text-slate-400">Середній чек</div>
 								<div class="text-base font-extrabold text-blue-700">{formatUAH(cust.avgCheck)}</div>
 							</div>
-							<div class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-right">
-								<div class="text-[10px] uppercase font-bold text-emerald-700">
-									🔒 Чистий прибуток
+							{#if canViewCosts}
+								<div class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-right">
+									<div class="text-[10px] uppercase font-bold text-emerald-700">
+										🔒 Чистий прибуток
+									</div>
+									<div class="text-base font-extrabold text-emerald-700">
+										+{formatUAH(cust.totalNetProfit)}
+									</div>
 								</div>
-								<div class="text-base font-extrabold text-emerald-700">
-									+{formatUAH(cust.totalNetProfit)}
-								</div>
-							</div>
+							{/if}
 							<button
 								type="button"
 								onclick={() => (deleteConfirmCust = cust)}
@@ -379,7 +391,9 @@
 											<th class="py-2.5 px-3">Статус</th>
 											<th class="py-2.5 px-3">Придбані товари, SKU та Апгрейди</th>
 											<th class="py-2.5 px-3">Доставка / ТТН</th>
-											<th class="py-2.5 px-3 text-right">Сума / 🔒 Прибуток</th>
+											<th class="py-2.5 px-3 text-right"
+												>{canViewCosts ? 'Сума / 🔒 Прибуток' : 'Сума замовлення'}</th
+											>
 										</tr>
 									</thead>
 									<tbody class="divide-y divide-slate-200">
@@ -422,9 +436,11 @@
 													<div class="font-extrabold text-slate-900">
 														{formatUAH(hOrd.totalAmount)}
 													</div>
-													<div class="text-[11px] font-bold text-emerald-700">
-														+{formatUAH(hOrd.totalProfit || 0)}
-													</div>
+													{#if canViewCosts}
+														<div class="text-[11px] font-bold text-emerald-700">
+															+{formatUAH(hOrd.totalProfit || 0)}
+														</div>
+													{/if}
 												</td>
 											</tr>
 										{/each}

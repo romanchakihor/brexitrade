@@ -15,6 +15,12 @@ func (s *Server) HandleAdminListOrders(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не вдалося завантажити замовлення")
 		return
 	}
+	me := currentUser(r)
+	if me == nil || !me.HasPermission(models.PermCostsView) {
+		for i := range orders {
+			orders[i] = orders[i].WithoutCosts()
+		}
+	}
 	writeJSON(w, http.StatusOK, orders)
 }
 

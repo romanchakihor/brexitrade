@@ -14,6 +14,9 @@ import (
 	"brexitrade/backend/internal/models"
 )
 
+// Precomputed dummy bcrypt hash used when a username does not exist to prevent user enumeration timing leaks.
+const dummyBcryptHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+
 func (s *Server) HandleHealth(w http.ResponseWriter, r *http.Request) {
 	if err := s.DB.PingContext(r.Context()); err != nil {
 		writeError(w, http.StatusServiceUnavailable, "database unavailable")
@@ -55,35 +58,127 @@ func (s *Server) HandleGetStorefront(w http.ResponseWriter, r *http.Request) {
 }
 
 type loginRequest struct {
-	PIN string `json:"pin"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	PIN      string `json:"pin"`
+}
+
+func formatDurationUA(d time.Duration) string {
+	secs := int(d.Seconds())
+	if secs < 1 {
+		secs = 1
+	}
+	mins := secs / 60
+	rem := secs % 60
+	if mins > 0 {
+		return fmt.Sprintf("%d хв. %d сек.", mins, rem)
+	}
+	return fmt.Sprintf("%d сек.", rem)
 }
 
 func (s *Server) HandleAdminLogin(w http.ResponseWriter, r *http.Request) {
+	ip := auth.ClientIP(r)
+	if blocked, remaining := s.Limiter.CheckBlocked(ip); blocked {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":            fmt.Sprintf("Забагато невдалих спроб входу! Доступ заблоковано ще на %s", formatDurationUA(remaining)),
+			"retryAfterSecond": int(remaining.Seconds()),
+		})
+		return
+	}
+
 	var req loginRequest
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "некоректний запит")
+		writeError(w, http.StatusBadRequest, "Некоректний запит авторизації")
 		return
 	}
 
-	if !auth.VerifyPIN(req.PIN, s.Cfg.AdminPIN) {
-		writeError(w, http.StatusUnauthorized, "Невірний PIN-код. Спробуйте ще раз.")
-		return
+	username := strings.TrimSpace(req.Username)
+	if username == "" {
+		username = "admin"
+	}
+	secretInput := strings.TrimSpace(req.Password)
+	if secretInput == "" {
+		secretInput = strings.TrimSpace(req.PIN)
 	}
 
-	token, exp, err := auth.IssueToken(s.Cfg.TokenSecret, 24*time.Hour)
+	var user models.AdminUser
+	err := s.DB.GetContext(r.Context(), &user, `
+		SELECT * FROM admin_users WHERE LOWER(TRIM(username)) = LOWER(TRIM($1)) LIMIT 1
+	`, username)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		// Equalize response time against real bcrypt verification
+		_ = auth.CheckPassword(secretInput, dummyBcryptHash)
+		left, blockedFor := s.Limiter.RecordFailure(ip)
+		if blockedFor > 0 {
+			writeError(w, http.StatusTooManyRequests, fmt.Sprintf("Вичерпано ліміт спроб! Вхід заблоковано на %s", formatDurationUA(blockedFor)))
+			return
+		}
+		writeError(w, http.StatusUnauthorized, fmt.Sprintf("Невірний логін або пароль. Залишилось спроб: %d", left))
+		return
+	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "не вдалося створити токен сесії")
+		writeError(w, http.StatusInternalServerError, "Помилка перевірки облікового запису")
 		return
 	}
+
+	if !auth.CheckPassword(secretInput, user.PasswordHash) {
+		left, blockedFor := s.Limiter.RecordFailure(ip)
+		if blockedFor > 0 {
+			writeError(w, http.StatusTooManyRequests, fmt.Sprintf("Вичерпано ліміт спроб! Вхід заблоковано на %s", formatDurationUA(blockedFor)))
+			return
+		}
+		writeError(w, http.StatusUnauthorized, fmt.Sprintf("Невірний логін або пароль. Залишилось спроб: %d", left))
+		return
+	}
+
+	if !user.IsActive {
+		writeError(w, http.StatusForbidden, "Цей обліковий запис вимкнено головним адміністратором.")
+		return
+	}
+
+	s.Limiter.RecordSuccess(ip)
+	_, _ = s.DB.ExecContext(r.Context(), `UPDATE admin_users SET last_login_at = NOW() WHERE id = $1`, user.ID)
+
+	token, exp, err := auth.IssueToken(user.ID, user.Username, s.Cfg.TokenSecret, 24*time.Hour)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Не вдалося створити токен сесії")
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     auth.SessionCookieName,
+		Value:    token,
+		Path:     "/",
+		Expires:  exp,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token":     token,
 		"expiresAt": exp,
+		"user":      user,
 	})
 }
 
+func (s *Server) HandleAdminLogout(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     auth.SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"loggedOut": true})
+}
+
 func (s *Server) HandleAdminVerify(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authenticated": true,
+		"user":          currentUser(r),
+	})
 }
 
 type checkoutItemInput struct {

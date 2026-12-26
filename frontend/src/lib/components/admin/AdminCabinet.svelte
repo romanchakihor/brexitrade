@@ -6,8 +6,11 @@
 	import CrmTab from './CrmTab.svelte';
 	import DesignTab from './DesignTab.svelte';
 	import AnalyticsTab from './AnalyticsTab.svelte';
+	import UsersTab from './UsersTab.svelte';
 	import BackupRestoreModal from './BackupRestoreModal.svelte';
+	import ChangePasswordModal from './ChangePasswordModal.svelte';
 	import { api } from '$lib/api.js';
+	import { PERMISSIONS, hasPerm } from '$lib/permissions.js';
 	import { showToast } from '$lib/stores/toast.js';
 	import {
 		DEFAULT_SITE_DESIGN,
@@ -22,11 +25,13 @@
 	let activeTab = $state('orders');
 	let loading = $state(true);
 
+	let currentUser = $state(null);
 	let siteDesign = $state({ ...DEFAULT_SITE_DESIGN });
 	let categories = $state([]);
 	let products = $state([]);
 	let orders = $state([]);
 	let customers = $state([]);
+	let users = $state([]);
 	let highlightCustomerId = $state(null);
 
 	// Shared quick dialogs used across ProductsTab and AnalyticsTab
@@ -39,6 +44,34 @@
 	let quickCostRepair = $state(0);
 	let quickCostNote = $state('');
 	let backupModalOpen = $state(false);
+	let changePassModalOpen = $state(false);
+
+	let canProducts = $derived(hasPerm(currentUser, PERMISSIONS.PRODUCTS_MANAGE));
+	let canCosts = $derived(hasPerm(currentUser, PERMISSIONS.COSTS_VIEW));
+	let canCategories = $derived(hasPerm(currentUser, PERMISSIONS.CATEGORIES_MANAGE));
+	let canOrders = $derived(hasPerm(currentUser, PERMISSIONS.ORDERS_MANAGE));
+	let canCrm = $derived(hasPerm(currentUser, PERMISSIONS.CRM_MANAGE));
+	let canDesign = $derived(hasPerm(currentUser, PERMISSIONS.DESIGN_MANAGE));
+	let canAnalytics = $derived(hasPerm(currentUser, PERMISSIONS.ANALYTICS_VIEW));
+	let canUsers = $derived(hasPerm(currentUser, PERMISSIONS.USERS_MANAGE));
+
+	let allowedTabs = $derived.by(() => {
+		const list = [];
+		if (canProducts) list.push('products');
+		if (canCategories) list.push('categories');
+		if (canOrders) list.push('orders');
+		if (canCrm) list.push('crm');
+		if (canDesign) list.push('design');
+		if (canAnalytics) list.push('analytics');
+		if (canUsers) list.push('users');
+		return list;
+	});
+
+	$effect(() => {
+		if (!loading && currentUser && allowedTabs.length > 0 && !allowedTabs.includes(activeTab)) {
+			activeTab = allowedTabs[0];
+		}
+	});
 
 	let newOrdersCount = $derived(
 		orders.filter(
@@ -49,11 +82,13 @@
 	async function loadBootstrap() {
 		try {
 			const data = await api.getAdminBootstrap();
+			currentUser = data.currentUser || null;
 			siteDesign = data.siteDesign || { ...DEFAULT_SITE_DESIGN };
 			categories = data.categories || [];
 			products = data.products || [];
 			orders = data.orders || [];
 			customers = data.customers || [];
+			users = data.users || [];
 			await onStorefrontSync?.();
 		} catch (err) {
 			showToast(err.message || 'Помилка завантаження даних адміністратора', 'error');
@@ -89,6 +124,10 @@
 	}
 
 	function openQuickCosts(prod) {
+		if (!canCosts) {
+			showToast('У вас немає доступу до редагування внутрішньої собівартості', 'error');
+			return;
+		}
 		quickCostsProd = prod;
 		quickCostPurchase = Number(prod.purchasePrice) || 0;
 		quickCostShipping = Number(prod.shippingCost) || 0;
@@ -115,6 +154,7 @@
 	}
 
 	function handleOpenCustomerInCrm(ord) {
+		if (!canCrm) return;
 		const matched = customers.find(
 			(c) => matchBuyerIdentity(c.phone, c.fullName, ord.customerPhone, ord.customerName).matched
 		);
@@ -130,6 +170,12 @@
 			showToast(err.message || 'Помилка створення резервної копії', 'error');
 		}
 	}
+
+	async function handleLogout() {
+		await api.logoutAdmin();
+		showToast('Ви вийшли з облікового запису адміністратора');
+		onExitAdmin?.(true);
+	}
 </script>
 
 <div id="adminCabinetView" class="min-h-screen bg-slate-100 flex flex-col">
@@ -144,12 +190,21 @@
 					BT
 				</div>
 				<div>
-					<div class="flex items-center gap-2">
+					<div class="flex flex-wrap items-center gap-2">
 						<span class="font-bold text-base">Кабінет Адміністратора</span>
 						<span
 							class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold"
 							>ERP / CRM</span
 						>
+						{#if currentUser}
+							<span
+								class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200"
+							>
+								👤 {currentUser.displayName || currentUser.username}
+								<span class="text-emerald-400 font-mono text-[11px]">(@{currentUser.username})</span>
+								• <span class="text-blue-300">{currentUser.roleLabel || 'Адмін'}</span>
+							</span>
+						{/if}
 					</div>
 					<p class="text-xs text-slate-400">
 						БРЕКЗІТ ТРЕЙД — Управління базою товарів, фінансами та клієнтами
@@ -157,22 +212,45 @@
 				</div>
 			</div>
 
-			<div class="flex flex-wrap items-center gap-2.5">
+			<div class="flex flex-wrap items-center gap-2">
 				<button
 					type="button"
-					onclick={() => (backupModalOpen = true)}
-					class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition"
+					onclick={() => (changePassModalOpen = true)}
+					class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition"
+					title="Змінити власний пароль"
 				>
-					<Icon name="database" class="w-4 h-4 text-emerald-400" />
-					Бекап / Відновлення бази
+					<Icon name="key" class="w-3.5 h-3.5 text-amber-400" />
+					Пароль
 				</button>
+
+				{#if canUsers}
+					<button
+						type="button"
+						onclick={() => (backupModalOpen = true)}
+						class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition"
+					>
+						<Icon name="database" class="w-4 h-4 text-emerald-400" />
+						Бекап / Відновлення бази
+					</button>
+				{/if}
+
 				<button
 					type="button"
 					onclick={() => onExitAdmin?.(false)}
-					class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition"
+					class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition"
 				>
 					<Icon name="store" class="w-4 h-4 text-emerald-400" />
 					Повернутися в магазин
+				</button>
+
+				<button
+					type="button"
+					onclick={handleLogout}
+					class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-600 border border-rose-500/40 text-xs font-bold text-rose-200 hover:text-white transition"
+					title="Завершити сесію та вийти з акаунта"
+				>
+					<Icon name="log-out" class="w-3.5 h-3.5" />
+					Вийти
 				</button>
 			</div>
 		</div>
@@ -181,79 +259,108 @@
 			<div
 				class="flex items-center gap-1.5 border-t border-slate-800 pt-2.5 pb-2.5 text-xs font-semibold whitespace-nowrap"
 			>
-				<button
-					type="button"
-					onclick={() => (activeTab = 'products')}
-					class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
-					'products'
-						? 'bg-emerald-600 text-white shadow-sm'
-						: 'text-slate-300 hover:bg-slate-800'}"
-				>
-					<span>📦 База товарів та Склад ({products.length})</span>
-				</button>
-
-				<button
-					type="button"
-					onclick={() => (activeTab = 'categories')}
-					class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
-					'categories'
-						? 'bg-emerald-600 text-white shadow-sm'
-						: 'text-slate-300 hover:bg-slate-800'}"
-				>
-					<span>🗂️ Категорії та підкатегорії ({categories.length})</span>
-				</button>
-
-				<button
-					type="button"
-					onclick={() => (activeTab = 'orders')}
-					class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
-					'orders'
-						? 'bg-emerald-600 text-white shadow-sm'
-						: 'text-slate-300 hover:bg-slate-800'}"
-				>
-					<span>🛒 Замовлення</span>
-					<span
-						class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold {newOrdersCount > 0
-							? 'bg-rose-500 text-white'
-							: 'bg-slate-700 text-slate-300'}">{newOrdersCount}</span
+				{#if canProducts}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'products')}
+						class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
+						'products'
+							? 'bg-emerald-600 text-white shadow-sm'
+							: 'text-slate-300 hover:bg-slate-800'}"
 					>
-				</button>
+						<span>📦 База товарів та Склад ({products.length})</span>
+					</button>
+				{/if}
 
-				<button
-					type="button"
-					onclick={() => (activeTab = 'crm')}
-					class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab === 'crm'
-						? 'bg-emerald-600 text-white shadow-sm'
-						: 'text-slate-300 hover:bg-slate-800'}"
-				>
-					<span>👥 Покупці (CRM)</span>
-					<span
-						class="px-1.5 py-0.5 rounded-full bg-blue-500 text-white text-[10px] font-extrabold"
-						>{customers.length}</span
+				{#if canCategories}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'categories')}
+						class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
+						'categories'
+							? 'bg-emerald-600 text-white shadow-sm'
+							: 'text-slate-300 hover:bg-slate-800'}"
 					>
-				</button>
+						<span>🗂️ Категорії та підкатегорії ({categories.length})</span>
+					</button>
+				{/if}
 
-				<button
-					type="button"
-					onclick={() => (activeTab = 'design')}
-					class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
-					'design'
-						? 'bg-emerald-600 text-white shadow-sm'
-						: 'text-slate-300 hover:bg-slate-800'}"
-				>
-					<span>🎨 Дизайн та Головна</span>
-				</button>
+				{#if canOrders}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'orders')}
+						class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
+						'orders'
+							? 'bg-emerald-600 text-white shadow-sm'
+							: 'text-slate-300 hover:bg-slate-800'}"
+					>
+						<span>🛒 Замовлення</span>
+						<span
+							class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold {newOrdersCount > 0
+								? 'bg-rose-500 text-white'
+								: 'bg-slate-700 text-slate-300'}">{newOrdersCount}</span
+						>
+					</button>
+				{/if}
 
-				<button
-					type="button"
-					onclick={() => (activeTab = 'analytics')}
-					class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
-					'analytics'
-						? 'bg-emerald-600 text-white shadow-sm'
-						: 'text-slate-300 hover:bg-slate-800'}"
-				>
-					<span>📊 Статистика та Прибуток</span>
-				</button>
+				{#if canCrm}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'crm')}
+						class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab === 'crm'
+							? 'bg-emerald-600 text-white shadow-sm'
+							: 'text-slate-300 hover:bg-slate-800'}"
+					>
+						<span>👥 Покупці (CRM)</span>
+						<span
+							class="px-1.5 py-0.5 rounded-full bg-blue-500 text-white text-[10px] font-extrabold"
+							>{customers.length}</span
+						>
+					</button>
+				{/if}
+
+				{#if canDesign}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'design')}
+						class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
+						'design'
+							? 'bg-emerald-600 text-white shadow-sm'
+							: 'text-slate-300 hover:bg-slate-800'}"
+					>
+						<span>🎨 Дизайн та Головна</span>
+					</button>
+				{/if}
+
+				{#if canAnalytics}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'analytics')}
+						class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
+						'analytics'
+							? 'bg-emerald-600 text-white shadow-sm'
+							: 'text-slate-300 hover:bg-slate-800'}"
+					>
+						<span>📊 Статистика та Прибуток</span>
+					</button>
+				{/if}
+
+				{#if canUsers}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'users')}
+						class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
+						'users'
+							? 'bg-emerald-600 text-white shadow-sm'
+							: 'text-slate-300 hover:bg-slate-800'}"
+					>
+						<span>🛡️ Користувачі та Доступи</span>
+						<span
+							class="px-1.5 py-0.5 rounded-full bg-purple-500 text-white text-[10px] font-extrabold"
+							>{users.length}</span
+						>
+					</button>
+				{/if}
 			</div>
 		</div>
 	</header>
@@ -263,31 +370,36 @@
 			<div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">
 				Завантаження ERP / CRM бази даних...
 			</div>
-		{:else if activeTab === 'products'}
+		{:else if activeTab === 'products' && canProducts}
 			<ProductsTab
 				{products}
 				{categories}
+				canViewCosts={canCosts}
+				canManageUsers={canUsers}
 				onRefresh={loadBootstrap}
 				onOpenQuickDiscount={openQuickDiscount}
 				onOpenBackupRestore={() => (backupModalOpen = true)}
 				onQuickBackupDownload={handleQuickBackupDownload}
 			/>
-		{:else if activeTab === 'categories'}
+		{:else if activeTab === 'categories' && canCategories}
 			<CategoriesTab {categories} {products} onRefresh={loadBootstrap} />
-		{:else if activeTab === 'orders'}
+		{:else if activeTab === 'orders' && canOrders}
 			<OrdersTab
 				{orders}
+				canViewCosts={canCosts}
+				canOpenCrm={canCrm}
 				onRefresh={loadBootstrap}
 				onOpenCustomerInCrm={handleOpenCustomerInCrm}
 			/>
-		{:else if activeTab === 'crm'}
+		{:else if activeTab === 'crm' && canCrm}
 			<CrmTab
 				{customers}
+				canViewCosts={canCosts}
 				{highlightCustomerId}
 				onClearHighlight={() => (highlightCustomerId = null)}
 				onRefresh={loadBootstrap}
 			/>
-		{:else if activeTab === 'design'}
+		{:else if activeTab === 'design' && canDesign}
 			<DesignTab
 				{siteDesign}
 				onDesignSaved={async () => {
@@ -295,13 +407,19 @@
 				}}
 				onExitAdmin={() => onExitAdmin?.(false)}
 			/>
-		{:else if activeTab === 'analytics'}
+		{:else if activeTab === 'analytics' && canAnalytics}
 			<AnalyticsTab
 				{products}
 				{orders}
 				onOpenQuickDiscount={openQuickDiscount}
 				onOpenQuickCosts={openQuickCosts}
 			/>
+		{:else if activeTab === 'users' && canUsers}
+			<UsersTab {users} {currentUser} onRefresh={loadBootstrap} />
+		{:else}
+			<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-600">
+				Ваш обліковий запис не має призначених розділів. Зверніться до головного адміністратора.
+			</div>
 		{/if}
 	</div>
 </div>
@@ -336,9 +454,8 @@
 					class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"
 				/>
 				<p class="text-[11px] text-slate-500 mt-1">
-					Базова ціна: {formatUAH(quickDiscountProd.price)} | Собівартість: {formatUAH(
-						getProductFullUnitCost(quickDiscountProd)
-					)}
+					Базова ціна: {formatUAH(quickDiscountProd.price)}{#if canCosts}
+						{' '}| Собівартість: {formatUAH(getProductFullUnitCost(quickDiscountProd))}{/if}
 				</p>
 			</div>
 			<div class="flex justify-end gap-2 pt-2">
@@ -360,7 +477,7 @@
 	</div>
 {/if}
 
-{#if quickCostsProd}
+{#if quickCostsProd && canCosts}
 	{@const saleUnit = calculateProductPricing(quickCostsProd, 1, []).retailDiscountedUnit}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -459,14 +576,22 @@
 	</div>
 {/if}
 
-<BackupRestoreModal
-	open={backupModalOpen}
-	currentCounts={{
-		categories: categories.length,
-		products: products.length,
-		orders: orders.length,
-		customers: customers.length
-	}}
-	onClose={() => (backupModalOpen = false)}
-	onRestored={loadBootstrap}
+{#if canUsers}
+	<BackupRestoreModal
+		open={backupModalOpen}
+		currentCounts={{
+			categories: categories.length,
+			products: products.length,
+			orders: orders.length,
+			customers: customers.length
+		}}
+		onClose={() => (backupModalOpen = false)}
+		onRestored={loadBootstrap}
+	/>
+{/if}
+
+<ChangePasswordModal
+	open={changePassModalOpen}
+	{currentUser}
+	onClose={() => (changePassModalOpen = false)}
 />

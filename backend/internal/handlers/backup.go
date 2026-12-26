@@ -356,20 +356,20 @@ func (s *Server) HandleAdminRestoreBackup(w http.ResponseWriter, r *http.Request
 		}
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO products (
-				id, sku, name, category_id, subcategory, condition,
+				id, sku, barcode, qr_code, name, category_id, subcategory, condition,
 				price, discount_percent, wholesale_price,
 				purchase_price, shipping_cost, repair_cost, expense_note,
 				stock, short_specs, description, images, testing_passport, upgrades, sort_order,
 				created_at, updated_at
 			) VALUES (
-				$1, $2, $3, $4, $5, $6,
-				$7, $8, $9,
-				$10, $11, $12, $13,
-				$14, $15, $16, $17, $18, $19, $20,
-				$21, $22
+				$1, $2, $3, $4, $5, $6, $7, $8,
+				$9, $10, $11,
+				$12, $13, $14, $15,
+				$16, $17, $18, $19, $20, $21, $22,
+				$23, $24
 			)
 		`,
-			p.ID, p.SKU, p.Name, p.CategoryID, p.Subcategory, p.Condition,
+			p.ID, p.SKU, p.Barcode, p.QRCode, p.Name, p.CategoryID, p.Subcategory, p.Condition,
 			p.Price, p.DiscountPercent, p.WholesalePrice,
 			p.PurchasePrice, p.ShippingCost, p.RepairCost, p.ExpenseNote,
 			p.Stock, p.ShortSpecs, p.Description, p.Images, p.TestingPassport, p.Upgrades, sortOrd,
@@ -468,7 +468,7 @@ func (s *Server) HandleAdminRestoreBackup(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	bootstrap, err := s.buildAdminBootstrapPayload(ctx)
+	bootstrap, err := s.buildAdminBootstrapPayload(ctx, currentUser(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Базу відновлено, але виникла помилка читання оновлених даних")
 		return

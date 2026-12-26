@@ -9,6 +9,13 @@ export async function handle({ event, resolve }) {
 		const headers = new Headers(event.request.headers);
 		headers.delete('host');
 		headers.delete('connection');
+		if (!headers.has('x-forwarded-for')) {
+			try {
+				headers.set('x-forwarded-for', event.getClientAddress());
+			} catch {
+				// ignore if client address is unavailable
+			}
+		}
 
 		/** @type {RequestInit} */
 		const init = {

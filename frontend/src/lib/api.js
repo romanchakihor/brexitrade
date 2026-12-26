@@ -35,6 +35,7 @@ async function apiFetch(path, options = {}) {
 
 	const resp = await fetch(path, {
 		...options,
+		credentials: 'same-origin',
 		headers
 	});
 
@@ -67,9 +68,24 @@ export const api = {
 	getStorefront: () => apiFetch('/api/storefront'),
 	submitPublicOrder: (payload) =>
 		apiFetch('/api/orders', { method: 'POST', body: JSON.stringify(payload) }),
-	loginAdmin: (pin) =>
-		apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ pin }) }),
+	loginAdmin: (username, password) =>
+		apiFetch('/api/auth/login', {
+			method: 'POST',
+			body: JSON.stringify({ username, password })
+		}),
+	logoutAdmin: async () => {
+		try {
+			await apiFetch('/api/auth/logout', { method: 'POST' });
+		} finally {
+			setAdminToken(null);
+		}
+	},
 	verifyAdmin: () => apiFetch('/api/auth/verify'),
+	changeOwnPassword: (currentPassword, newPassword) =>
+		apiFetch('/api/auth/change-password', {
+			method: 'POST',
+			body: JSON.stringify({ currentPassword, newPassword })
+		}),
 
 	getAdminBootstrap: () => apiFetch('/api/admin/bootstrap'),
 	exportDatabaseBackup: async () => {
@@ -97,8 +113,27 @@ export const api = {
 			body: JSON.stringify(backupPayload)
 		}),
 
-	// Products
+	// Users & RBAC
+	listUsers: () => apiFetch('/api/admin/users'),
+	createUser: (payload) =>
+		apiFetch('/api/admin/users', { method: 'POST', body: JSON.stringify(payload) }),
+	updateUser: (id, payload) =>
+		apiFetch(`/api/admin/users/${encodeURIComponent(id)}`, {
+			method: 'PUT',
+			body: JSON.stringify(payload)
+		}),
+	deleteUser: (id) =>
+		apiFetch(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+	// Products & Barcode/QR Scanner
 	listProducts: () => apiFetch('/api/admin/products'),
+	lookupProductByCode: (code) =>
+		apiFetch(`/api/admin/products/lookup?code=${encodeURIComponent(code)}`),
+	adjustProductStock: (id, payload) =>
+		apiFetch(`/api/admin/products/${encodeURIComponent(id)}/stock`, {
+			method: 'PATCH',
+			body: JSON.stringify(payload)
+		}),
 	createProduct: (prod) =>
 		apiFetch('/api/admin/products', { method: 'POST', body: JSON.stringify(prod) }),
 	updateProduct: (id, prod) =>

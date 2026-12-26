@@ -8,6 +8,74 @@ import (
 	"time"
 )
 
+const (
+	PermProductsManage   = "products_manage"
+	PermCostsView        = "costs_view"
+	PermCategoriesManage = "categories_manage"
+	PermOrdersManage     = "orders_manage"
+	PermCRMManage        = "crm_manage"
+	PermDesignManage     = "design_manage"
+	PermAnalyticsView    = "analytics_view"
+	PermUsersManage      = "users_manage"
+)
+
+func AllPermissions() StringSlice {
+	return StringSlice{
+		PermProductsManage,
+		PermCostsView,
+		PermCategoriesManage,
+		PermOrdersManage,
+		PermCRMManage,
+		PermDesignManage,
+		PermAnalyticsView,
+		PermUsersManage,
+	}
+}
+
+func SanitizePermissions(perms []string) StringSlice {
+	allowed := map[string]bool{
+		PermProductsManage:   true,
+		PermCostsView:        true,
+		PermCategoriesManage: true,
+		PermOrdersManage:     true,
+		PermCRMManage:        true,
+		PermDesignManage:     true,
+		PermAnalyticsView:    true,
+		PermUsersManage:      true,
+	}
+	seen := make(map[string]bool, len(perms))
+	out := make(StringSlice, 0, len(perms))
+	for _, p := range perms {
+		if allowed[p] && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+type AdminUser struct {
+	ID           string      `db:"id" json:"id"`
+	Username     string      `db:"username" json:"username"`
+	DisplayName  string      `db:"display_name" json:"displayName"`
+	RoleLabel    string      `db:"role_label" json:"roleLabel"`
+	PasswordHash string      `db:"password_hash" json:"-"`
+	Permissions  StringSlice `db:"permissions" json:"permissions"`
+	IsActive     bool        `db:"is_active" json:"isActive"`
+	LastLoginAt  *time.Time  `db:"last_login_at" json:"lastLoginAt"`
+	CreatedAt    time.Time   `db:"created_at" json:"createdAt"`
+	UpdatedAt    time.Time   `db:"updated_at" json:"updatedAt"`
+}
+
+func (u AdminUser) HasPermission(perm string) bool {
+	for _, p := range u.Permissions {
+		if p == perm {
+			return true
+		}
+	}
+	return false
+}
+
 func JSRound(val float64) int {
 	return int(math.Floor(val + 0.5))
 }
@@ -164,6 +232,8 @@ type Category struct {
 type Product struct {
 	ID              string       `db:"id" json:"id"`
 	SKU             string       `db:"sku" json:"sku"`
+	Barcode         string       `db:"barcode" json:"barcode"`
+	QRCode          string       `db:"qr_code" json:"qrCode"`
 	Name            string       `db:"name" json:"name"`
 	CategoryID      string       `db:"category_id" json:"categoryId"`
 	Subcategory     string       `db:"subcategory" json:"subcategory"`
@@ -186,10 +256,20 @@ type Product struct {
 	UpdatedAt       time.Time    `db:"updated_at" json:"updatedAt"`
 }
 
+func (p Product) WithoutCosts() Product {
+	p.PurchasePrice = 0
+	p.ShippingCost = 0
+	p.RepairCost = 0
+	p.ExpenseNote = ""
+	return p
+}
+
 // PublicProduct omits internal cost & expense fields for storefront visitors.
 type PublicProduct struct {
 	ID              string       `json:"id"`
 	SKU             string       `json:"sku"`
+	Barcode         string       `json:"barcode,omitempty"`
+	QRCode          string       `json:"qrCode,omitempty"`
 	Name            string       `json:"name"`
 	CategoryID      string       `json:"categoryId"`
 	Subcategory     string       `json:"subcategory"`
@@ -222,6 +302,8 @@ func (p Product) ToPublic() PublicProduct {
 	return PublicProduct{
 		ID:              p.ID,
 		SKU:             p.SKU,
+		Barcode:         p.Barcode,
+		QRCode:          p.QRCode,
 		Name:            p.Name,
 		CategoryID:      p.CategoryID,
 		Subcategory:     p.Subcategory,
@@ -382,6 +464,15 @@ type OrderItem struct {
 	SelectedUpgrades      SelectedUpgradeSlice `db:"selected_upgrades" json:"selectedUpgrades"`
 }
 
+func (oi OrderItem) WithoutCosts() OrderItem {
+	oi.UnitPurchasePrice = 0
+	oi.UnitShippingCost = 0
+	oi.UnitRepairCost = 0
+	oi.UnitUpgradesCost = 0
+	oi.UnitCost = 0
+	return oi
+}
+
 type PreviousOrderMatch struct {
 	Order     OrderSummary `json:"order"`
 	MatchType string       `json:"matchType"`
@@ -419,6 +510,35 @@ type Order struct {
 	TotalProfit     int                  `db:"total_profit" json:"totalProfit"`
 	Items           []OrderItem          `json:"items"`
 	PreviousOrders  []PreviousOrderMatch `json:"previousOrders,omitempty"`
+}
+
+func (o Order) WithoutCosts() Order {
+	o.TotalCost = 0
+	o.TotalProfit = 0
+	if len(o.Items) > 0 {
+		items := make([]OrderItem, len(o.Items))
+		for i, it := range o.Items {
+			items[i] = it.WithoutCosts()
+		}
+		o.Items = items
+	}
+	if len(o.PreviousOrders) > 0 {
+		prev := make([]PreviousOrderMatch, len(o.PreviousOrders))
+		for i, po := range o.PreviousOrders {
+			po.Order.TotalCost = 0
+			po.Order.TotalProfit = 0
+			if len(po.Order.Items) > 0 {
+				pItems := make([]OrderItem, len(po.Order.Items))
+				for j, it := range po.Order.Items {
+					pItems[j] = it.WithoutCosts()
+				}
+				po.Order.Items = pItems
+			}
+			prev[i] = po
+		}
+		o.PreviousOrders = prev
+	}
+	return o
 }
 
 // PublicOrder is returned on public order submission without internal cost/profit fields.
@@ -477,4 +597,25 @@ type EnrichedCustomerProfile struct {
 	LastOrderDate             *time.Time             `json:"lastOrderDate"`
 	OrdersHistory             []CustomerOrderHistory `json:"ordersHistory"`
 	PurchasedItemsSearchIndex string                 `json:"purchasedItemsSearchIndex"`
+}
+
+func (c EnrichedCustomerProfile) WithoutCosts() EnrichedCustomerProfile {
+	c.TotalNetProfit = 0
+	if len(c.OrdersHistory) > 0 {
+		hist := make([]CustomerOrderHistory, len(c.OrdersHistory))
+		for i, h := range c.OrdersHistory {
+			h.TotalCost = 0
+			h.TotalProfit = 0
+			if len(h.Items) > 0 {
+				its := make([]OrderItem, len(h.Items))
+				for j, it := range h.Items {
+					its[j] = it.WithoutCosts()
+				}
+				h.Items = its
+			}
+			hist[i] = h
+		}
+		c.OrdersHistory = hist
+	}
+	return c
 }

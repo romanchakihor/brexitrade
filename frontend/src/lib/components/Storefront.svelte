@@ -54,7 +54,8 @@
 			if (discountOnly && (Number(p.discountPercent) || 0) <= 0) return false;
 			if (searchQuery) {
 				const q = searchQuery.toLowerCase();
-				const hay = `${p.name} ${p.sku} ${p.shortSpecs || ''} ${p.subcategory || ''}`.toLowerCase();
+				const hay =
+					`${p.name} ${p.sku} ${p.barcode || ''} ${p.qrCode || ''} ${p.shortSpecs || ''} ${p.subcategory || ''}`.toLowerCase();
 				if (!hay.includes(q)) return false;
 			}
 			return true;
@@ -209,7 +210,7 @@
 							type="text"
 							value={searchInputVal}
 							oninput={handleSearchInput}
-							placeholder="Пошук ноутбуків, серверів, свічів, SKU..."
+							placeholder="Пошук ноутбуків, серверів, свічів, SKU, штрих-коду..."
 							autocomplete="off"
 							class="w-full pl-10 pr-24 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 transition"
 						/>

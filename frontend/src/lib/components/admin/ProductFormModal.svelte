@@ -1,5 +1,6 @@
 <script>
 	import Icon from '../Icon.svelte';
+	import BarcodeScannerModal from './BarcodeScannerModal.svelte';
 	import { api } from '$lib/api.js';
 	import { showToast } from '$lib/stores/toast.js';
 	import {
@@ -12,6 +13,8 @@
 	let {
 		open = false,
 		editingProduct = null,
+		initialCodes = null,
+		canViewCosts = true,
 		categories = [],
 		products = [],
 		onClose,
@@ -25,6 +28,8 @@
 	let newUpgradeLabel = $state('');
 	let newUpgradePrice = $state('');
 	let saving = $state(false);
+	let pickerScannerOpen = $state(false);
+	let pickerTarget = $state('barcode');
 
 	const passportPresets = [
 		'Батарея 85%+',
@@ -62,6 +67,8 @@
 			};
 			if (editingProduct) {
 				draft = JSON.parse(JSON.stringify(editingProduct));
+				draft.barcode = draft.barcode || '';
+				draft.qrCode = draft.qrCode || '';
 				if (!Array.isArray(draft.images)) draft.images = [];
 				if (!Array.isArray(draft.testingPassport)) draft.testingPassport = [];
 				if (!Array.isArray(draft.upgrades)) draft.upgrades = [];
@@ -69,6 +76,8 @@
 				draft = {
 					id: null,
 					sku: 'BT-' + Math.floor(1000 + Math.random() * 9000),
+					barcode: initialCodes?.barcode || '',
+					qrCode: initialCodes?.qrCode || '',
 					name: '',
 					categoryId: defaultCat.id,
 					subcategory: defaultCat.subcategories?.[0] || '',
@@ -79,9 +88,9 @@
 					price: 12000,
 					discountPercent: 0,
 					wholesalePrice: 10800,
-					purchasePrice: 8000,
-					shippingCost: 600,
-					repairCost: 300,
+					purchasePrice: canViewCosts ? 8000 : 0,
+					shippingCost: canViewCosts ? 600 : 0,
+					repairCost: canViewCosts ? 300 : 0,
 					expenseNote: '',
 					images: [],
 					testingPassport: ['Гарантія 6 міс.'],
@@ -233,6 +242,8 @@
 			const payload = {
 				...draft,
 				sku: draft.sku.trim(),
+				barcode: String(draft.barcode || '').trim(),
+				qrCode: String(draft.qrCode || '').trim(),
 				name: draft.name.trim(),
 				price: Number(draft.price) || 0,
 				discountPercent: Math.min(90, Math.max(0, Math.round(Number(draft.discountPercent) || 0))),
@@ -341,6 +352,61 @@
 								</div>
 							</div>
 						{/if}
+
+						<!-- Штрих-код та QR-код (необов'язкові поля, підтримують сканування) -->
+						<div class="sm:col-span-6">
+							<label class="block text-xs font-bold text-slate-700 mb-1" for="pfBarcode">
+								Штрих-код (EAN / Code-128 / UPC — необов'язково)
+							</label>
+							<div class="flex gap-1.5">
+								<input
+									id="pfBarcode"
+									type="text"
+									bind:value={draft.barcode}
+									placeholder="Відскануйте або залиште порожнім..."
+									class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold focus:outline-none focus:border-emerald-500"
+								/>
+								<button
+									type="button"
+									onclick={() => {
+										pickerTarget = 'barcode';
+										pickerScannerOpen = true;
+									}}
+									class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-[11px] font-extrabold shrink-0 flex items-center gap-1 transition"
+									title="Відсканувати штрих-код камерою або з фото"
+								>
+									<Icon name="barcode" class="w-3.5 h-3.5" />
+									<span>Сканувати</span>
+								</button>
+							</div>
+						</div>
+
+						<div class="sm:col-span-6">
+							<label class="block text-xs font-bold text-slate-700 mb-1" for="pfQrCode">
+								QR-код товару (необов'язково)
+							</label>
+							<div class="flex gap-1.5">
+								<input
+									id="pfQrCode"
+									type="text"
+									bind:value={draft.qrCode}
+									placeholder="Відскануйте QR або залиште порожнім..."
+									class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold focus:outline-none focus:border-emerald-500"
+								/>
+								<button
+									type="button"
+									onclick={() => {
+										pickerTarget = 'qrCode';
+										pickerScannerOpen = true;
+									}}
+									class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-[11px] font-extrabold shrink-0 flex items-center gap-1 transition"
+									title="Відсканувати QR-код камерою або з фото"
+								>
+									<Icon name="qr-code" class="w-3.5 h-3.5" />
+									<span>Сканувати</span>
+								</button>
+							</div>
+						</div>
 
 						<div class="sm:col-span-4">
 							<label class="block text-xs font-bold text-slate-700 mb-1" for="pfCat"
@@ -490,6 +556,7 @@
 					</div>
 
 					<!-- 3. ЗАКРИТИЙ БЛОК АДМІНІСТРАТОРА: СОБІВАРТІСТЬ -->
+					{#if canViewCosts}
 					<div class="rounded-2xl bg-amber-50/70 border-2 border-amber-400/60 p-4 space-y-4">
 						<div class="flex items-center justify-between">
 							<h4
@@ -581,6 +648,7 @@
 							</div>
 						</div>
 					</div>
+					{/if}
 
 					<!-- 4. ФОТОГРАФІЇ ТОВАРУ -->
 					<div class="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
@@ -832,3 +900,18 @@
 		</div>
 	</div>
 {/if}
+
+<BarcodeScannerModal
+	open={pickerScannerOpen}
+	mode="picker"
+	{pickerTarget}
+	onClose={() => (pickerScannerOpen = false)}
+	onCodePicked={({ code }) => {
+		if (!draft) return;
+		if (pickerTarget === 'qrCode') {
+			draft.qrCode = code;
+		} else {
+			draft.barcode = code;
+		}
+	}}
+/>

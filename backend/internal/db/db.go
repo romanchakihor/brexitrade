@@ -2,11 +2,16 @@ package db
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
+	"brexitrade/backend/internal/auth"
+	"brexitrade/backend/internal/config"
 	"brexitrade/backend/internal/models"
 	"brexitrade/backend/migrations"
 
@@ -66,6 +71,54 @@ func runMigrations(conn *sqlx.DB) error {
 	}
 
 	log.Println("[db] database migrations applied successfully")
+	return nil
+}
+
+// EnsureInitialAdminUser creates the initial bcrypt-protected Super Admin if admin_users is empty.
+func EnsureInitialAdminUser(ctx context.Context, conn *sqlx.DB, cfg config.Config) error {
+	var count int
+	if err := conn.GetContext(ctx, &count, `SELECT COUNT(*) FROM admin_users`); err != nil {
+		return fmt.Errorf("count admin_users: %w", err)
+	}
+	if count > 0 {
+		return nil
+	}
+
+	username := strings.TrimSpace(cfg.AdminInitialUsername)
+	if username == "" {
+		username = "admin"
+	}
+
+	password := strings.TrimSpace(cfg.AdminInitialPassword)
+	generated := false
+	if password == "" {
+		var rnd [12]byte
+		_, _ = rand.Read(rnd[:])
+		password = base64.RawURLEncoding.EncodeToString(rnd[:])
+		generated = true
+	}
+
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		return fmt.Errorf("hash initial password: %w", err)
+	}
+
+	_, err = conn.ExecContext(ctx, `
+		INSERT INTO admin_users (
+			id, username, display_name, role_label, password_hash, permissions, is_active, created_at, updated_at
+		) VALUES (
+			'usr-owner', $1, 'Головний адміністратор', 'Головний адміністратор', $2, $3, TRUE, NOW(), NOW()
+		)
+	`, username, hash, models.AllPermissions())
+	if err != nil {
+		return fmt.Errorf("insert initial admin user: %w", err)
+	}
+
+	if generated {
+		log.Printf("[security] Created initial Super Admin '%s' with generated password: %s (change it in Admin Cabinet or configure ADMIN_INITIAL_PASSWORD in .env)", username, password)
+	} else {
+		log.Printf("[security] Created initial Super Admin '%s' from ADMIN_INITIAL_PASSWORD in .env", username)
+	}
 	return nil
 }
 

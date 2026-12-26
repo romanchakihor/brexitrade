@@ -3,14 +3,17 @@ package handlers
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	"brexitrade/backend/internal/auth"
 	"brexitrade/backend/internal/config"
 	"brexitrade/backend/internal/crm"
 	"brexitrade/backend/internal/models"
@@ -18,13 +21,89 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
+type ctxKey string
+
+const ctxUserKey ctxKey = "admin_user"
+
 type Server struct {
-	DB  *sqlx.DB
-	Cfg config.Config
+	DB      *sqlx.DB
+	Cfg     config.Config
+	Limiter *auth.LoginRateLimiter
 }
 
 func NewServer(db *sqlx.DB, cfg config.Config) *Server {
-	return &Server{DB: db, Cfg: cfg}
+	return &Server{
+		DB:      db,
+		Cfg:     cfg,
+		Limiter: auth.NewLoginRateLimiter(5, 15*time.Minute, 15*time.Minute),
+	}
+}
+
+func currentUser(r *http.Request) *models.AdminUser {
+	u, _ := r.Context().Value(ctxUserKey).(*models.AdminUser)
+	return u
+}
+
+// requireAuth verifies the bearer/cookie token, checks the user is still active in PostgreSQL,
+// and ensures the user holds at least one of anyOfPerms (if anyOfPerms is non-empty).
+func (s *Server) requireAuth(anyOfPerms ...string) func(http.HandlerFunc) http.HandlerFunc {
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			token := auth.ExtractTokenFromRequest(r)
+			if token == "" {
+				writeError(w, http.StatusUnauthorized, "Необхідна авторизація в кабінеті")
+				return
+			}
+			claims, err := auth.ValidateToken(token, s.Cfg.TokenSecret)
+			if err != nil {
+				writeError(w, http.StatusUnauthorized, "Сесія недійсна або завершилась. Увійдіть повторно.")
+				return
+			}
+
+			var user models.AdminUser
+			err = s.DB.GetContext(r.Context(), &user, `SELECT * FROM admin_users WHERE id = $1`, claims.UserID)
+			if errors.Is(err, sql.ErrNoRows) || err != nil {
+				writeError(w, http.StatusUnauthorized, "Обліковий запис не знайдено. Увійдіть повторно.")
+				return
+			}
+			if !user.IsActive {
+				writeError(w, http.StatusForbidden, "Ваш обліковий запис вимкнено адміністратором.")
+				return
+			}
+
+			if len(anyOfPerms) > 0 {
+				allowed := false
+				for _, p := range anyOfPerms {
+					if user.HasPermission(p) {
+						allowed = true
+						break
+					}
+				}
+				if !allowed {
+					writeError(w, http.StatusForbidden, "У вас недостатньо прав доступу для виконання цієї дії.")
+					return
+				}
+			}
+
+			ctx := context.WithValue(r.Context(), ctxUserKey, &user)
+			next(w, r.WithContext(ctx))
+		}
+	}
+}
+
+func (s *Server) requireAllPerms(allPerms ...string) func(http.HandlerFunc) http.HandlerFunc {
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return s.requireAuth()(func(w http.ResponseWriter, r *http.Request) {
+			u := currentUser(r)
+			for _, p := range allPerms {
+				if u == nil || !u.HasPermission(p) {
+					writeError(w, http.StatusForbidden, "У вас недостатньо прав доступу для виконання цієї дії.")
+					return
+				}
+			}
+			next(w, r)
+		})
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
@@ -42,8 +121,7 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 }
 
 func decodeJSON(r *http.Request, dst any) error {
-	// Allow up to 25MB payloads for base64 Canvas images or large Excel batches.
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 25<<20))
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 50<<20))
 	return dec.Decode(dst)
 }
 
@@ -126,7 +204,6 @@ func (s *Server) listOrdersWithItems(ctx context.Context) ([]models.Order, error
 		orders[i].Items = its
 	}
 
-	// Attach instant buyer previous-orders match list to every order.
 	for i := range orders {
 		prev := make([]models.PreviousOrderMatch, 0)
 		for j := range orders {
@@ -204,7 +281,6 @@ func upsertCustomerFromOrderTx(ctx context.Context, ext sqlx.ExtContext, custome
 	return err
 }
 
-// resolveItemUnitExpenses mirrors resolveOrderItemUnitExpenses in the demo so cost edits propagate cleanly.
 func resolveItemUnitExpenses(it models.OrderItem, prodByID map[string]models.Product, prodBySKU map[string]models.Product) (purchase, shipping, repair, upgradesCost, totalUnitCost int) {
 	upgradesPriceSum := 0
 	for _, u := range it.SelectedUpgrades {
@@ -248,7 +324,6 @@ func resolveItemUnitExpenses(it models.OrderItem, prodByID map[string]models.Pro
 	return
 }
 
-// recalculateAllOrdersCostsTx keeps stored order total_cost & total_profit synchronized when product costs change.
 func (s *Server) recalculateAllOrdersCostsTx(ctx context.Context, tx *sqlx.Tx) error {
 	prods := make([]models.Product, 0)
 	if err := tx.SelectContext(ctx, &prods, `SELECT * FROM products`); err != nil {

@@ -24,13 +24,17 @@ func main() {
 	}
 	defer func() { _ = conn.Close() }()
 
+	if err := db.EnsureInitialAdminUser(context.Background(), conn, cfg); err != nil {
+		log.Fatalf("[fatal] initial admin user bootstrap failed: %v", err)
+	}
+
 	srv := handlers.NewServer(conn, cfg)
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           srv.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

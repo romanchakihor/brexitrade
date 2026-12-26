@@ -30,8 +30,9 @@ services:
     environment:
       PORT: "8080"
       DATABASE_URL: postgres://${POSTGRES_USER:-brexitrade}:${POSTGRES_PASSWORD:-brexitrade}@postgres:5432/${POSTGRES_DB:-brexitrade}?sslmode=disable
-      ADMIN_PIN: ${ADMIN_PIN:-24302697}
-      TOKEN_SECRET: ${TOKEN_SECRET:-brexitrade-erp-crm-secret-2026}
+      ADMIN_INITIAL_USERNAME: ${ADMIN_INITIAL_USERNAME:-admin}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
+      TOKEN_SECRET: ${TOKEN_SECRET:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       TZ: Europe/Kyiv
     ports:

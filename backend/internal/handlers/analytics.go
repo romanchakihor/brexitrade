@@ -11,7 +11,7 @@ import (
 	"brexitrade/backend/internal/models"
 )
 
-func (s *Server) buildAdminBootstrapPayload(ctx context.Context) (map[string]any, error) {
+func (s *Server) buildAdminBootstrapPayload(ctx context.Context, me *models.AdminUser) (map[string]any, error) {
 	design, err := s.getSiteDesign(ctx)
 	if err != nil {
 		return nil, err
@@ -20,32 +20,70 @@ func (s *Server) buildAdminBootstrapPayload(ctx context.Context) (map[string]any
 	if err != nil {
 		return nil, err
 	}
-	prods, err := s.listProducts(ctx)
-	if err != nil {
-		return nil, err
-	}
-	orders, err := s.listOrdersWithItems(ctx)
-	if err != nil {
-		return nil, err
-	}
-	customers, err := s.buildEnrichedCrmProfiles(ctx)
-	if err != nil {
-		return nil, err
+
+	canViewCosts := me != nil && me.HasPermission(models.PermCostsView)
+
+	prods := make([]models.Product, 0)
+	if me != nil && (me.HasPermission(models.PermProductsManage) || me.HasPermission(models.PermCategoriesManage) || me.HasPermission(models.PermAnalyticsView)) {
+		prods, err = s.listProducts(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !canViewCosts {
+			for i := range prods {
+				prods[i] = prods[i].WithoutCosts()
+			}
+		}
 	}
 
+	orders := make([]models.Order, 0)
 	newOrdersCount := 0
-	for _, o := range orders {
-		if o.Status == "Нове" || o.Status == "Нове замовлення" || o.Status == "В обробці" {
-			newOrdersCount++
+	if me != nil && (me.HasPermission(models.PermOrdersManage) || me.HasPermission(models.PermAnalyticsView)) {
+		orders, err = s.listOrdersWithItems(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range orders {
+			if o.Status == "Нове" || o.Status == "Нове замовлення" || o.Status == "В обробці" {
+				newOrdersCount++
+			}
+		}
+		if !canViewCosts {
+			for i := range orders {
+				orders[i] = orders[i].WithoutCosts()
+			}
+		}
+	}
+
+	customers := make([]models.EnrichedCustomerProfile, 0)
+	if me != nil && me.HasPermission(models.PermCRMManage) {
+		customers, err = s.buildEnrichedCrmProfiles(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !canViewCosts {
+			for i := range customers {
+				customers[i] = customers[i].WithoutCosts()
+			}
+		}
+	}
+
+	users := make([]models.AdminUser, 0)
+	if me != nil && me.HasPermission(models.PermUsersManage) {
+		users, err = s.listAdminUsers(ctx)
+		if err != nil {
+			return nil, err
 		}
 	}
 
 	return map[string]any{
-		"siteDesign": design,
-		"categories": cats,
-		"products":   prods,
-		"orders":     orders,
-		"customers":  customers,
+		"currentUser": me,
+		"siteDesign":  design,
+		"categories":  cats,
+		"products":    prods,
+		"orders":      orders,
+		"customers":   customers,
+		"users":       users,
 		"badges": map[string]int{
 			"newOrdersCount": newOrdersCount,
 			"customersCount": len(customers),
@@ -54,7 +92,7 @@ func (s *Server) buildAdminBootstrapPayload(ctx context.Context) (map[string]any
 }
 
 func (s *Server) HandleAdminBootstrap(w http.ResponseWriter, r *http.Request) {
-	payload, err := s.buildAdminBootstrapPayload(r.Context())
+	payload, err := s.buildAdminBootstrapPayload(r.Context(), currentUser(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не вдалося завантажити дані кабінету адміністратора")
 		return
@@ -391,6 +429,64 @@ func (s *Server) HandleAdminGetAnalytics(w http.ResponseWriter, r *http.Request)
 	sort.Slice(dailySeries, func(i, j int) bool {
 		return dailySeries[i].DayKey < dailySeries[j].DayKey
 	})
+
+	canViewCosts := currentUser(r) != nil && currentUser(r).HasPermission(models.PermCostsView)
+	if !canViewCosts {
+		totalPurchaseExpense = 0
+		totalShippingExpense = 0
+		totalRepairExpense = 0
+		totalUpgradesExpense = 0
+		totalExpenses = 0
+		totalNetProfit = 0
+		profitMarginPct = 0
+		roiPct = 0
+		for i := range allProductsStats {
+			allProductsStats[i].UnitPurchasePrice = 0
+			allProductsStats[i].UnitShippingCost = 0
+			allProductsStats[i].UnitRepairCost = 0
+			allProductsStats[i].ExpenseNote = ""
+			allProductsStats[i].UnitFullBaseCost = 0
+			allProductsStats[i].UnitExpectedProfit = 0
+			allProductsStats[i].PeriodPurchaseSum = 0
+			allProductsStats[i].PeriodShippingSum = 0
+			allProductsStats[i].PeriodRepairSum = 0
+			allProductsStats[i].PeriodUpgradesCostSum = 0
+			allProductsStats[i].PeriodTotalExpenses = 0
+			allProductsStats[i].PeriodNetProfit = 0
+		}
+		for i := range mostSoldList {
+			mostSoldList[i].UnitPurchasePrice = 0
+			mostSoldList[i].UnitShippingCost = 0
+			mostSoldList[i].UnitRepairCost = 0
+			mostSoldList[i].ExpenseNote = ""
+			mostSoldList[i].UnitFullBaseCost = 0
+			mostSoldList[i].UnitExpectedProfit = 0
+			mostSoldList[i].PeriodPurchaseSum = 0
+			mostSoldList[i].PeriodShippingSum = 0
+			mostSoldList[i].PeriodRepairSum = 0
+			mostSoldList[i].PeriodUpgradesCostSum = 0
+			mostSoldList[i].PeriodTotalExpenses = 0
+			mostSoldList[i].PeriodNetProfit = 0
+		}
+		for i := range leastSoldList {
+			leastSoldList[i].UnitPurchasePrice = 0
+			leastSoldList[i].UnitShippingCost = 0
+			leastSoldList[i].UnitRepairCost = 0
+			leastSoldList[i].ExpenseNote = ""
+			leastSoldList[i].UnitFullBaseCost = 0
+			leastSoldList[i].UnitExpectedProfit = 0
+			leastSoldList[i].PeriodPurchaseSum = 0
+			leastSoldList[i].PeriodShippingSum = 0
+			leastSoldList[i].PeriodRepairSum = 0
+			leastSoldList[i].PeriodUpgradesCostSum = 0
+			leastSoldList[i].PeriodTotalExpenses = 0
+			leastSoldList[i].PeriodNetProfit = 0
+		}
+		for i := range dailySeries {
+			dailySeries[i].Expenses = 0
+			dailySeries[i].Profit = 0
+		}
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"bounds": map[string]any{

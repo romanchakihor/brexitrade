@@ -19,11 +19,19 @@ func (s *Server) HandleAdminListProducts(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "Не вдалося завантажити товари")
 		return
 	}
+	me := currentUser(r)
+	if me == nil || !me.HasPermission(models.PermCostsView) {
+		for i := range prods {
+			prods[i] = prods[i].WithoutCosts()
+		}
+	}
 	writeJSON(w, http.StatusOK, prods)
 }
 
 func sanitizeProductInput(p *models.Product) {
 	p.SKU = strings.TrimSpace(p.SKU)
+	p.Barcode = strings.TrimSpace(p.Barcode)
+	p.QRCode = strings.TrimSpace(p.QRCode)
 	p.Name = strings.TrimSpace(p.Name)
 	p.CategoryID = strings.TrimSpace(p.CategoryID)
 	p.Subcategory = strings.TrimSpace(p.Subcategory)
@@ -96,6 +104,88 @@ func findDuplicateSKU(ctx context.Context, ext sqlx.QueryerContext, sku string, 
 	return &existing, nil
 }
 
+func (s *Server) HandleAdminLookupProductByCode(w http.ResponseWriter, r *http.Request) {
+	code := strings.TrimSpace(r.URL.Query().Get("code"))
+	if code == "" {
+		writeError(w, http.StatusBadRequest, "Не вказано код для пошуку")
+		return
+	}
+
+	matches := make([]models.Product, 0)
+	err := s.DB.SelectContext(r.Context(), &matches, `
+		SELECT * FROM products
+		WHERE LOWER(TRIM(barcode)) = LOWER($1)
+		   OR LOWER(TRIM(qr_code)) = LOWER($1)
+		   OR LOWER(TRIM(sku)) = LOWER($1)
+		ORDER BY sort_order ASC
+	`, code)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Помилка пошуку за кодом")
+		return
+	}
+
+	me := currentUser(r)
+	canViewCosts := me != nil && me.HasPermission(models.PermCostsView)
+	for i := range matches {
+		if !canViewCosts {
+			matches[i] = matches[i].WithoutCosts()
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"code":    code,
+		"matches": matches,
+	})
+}
+
+type adjustStockRequest struct {
+	Delta *int `json:"delta"`
+	Stock *int `json:"stock"`
+}
+
+func (s *Server) HandleAdminAdjustProductStock(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req adjustStockRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "Некоректні дані залишку")
+		return
+	}
+
+	var p models.Product
+	var err error
+	if req.Stock != nil {
+		st := *req.Stock
+		if st < 0 {
+			st = 0
+		}
+		err = s.DB.GetContext(r.Context(), &p, `
+			UPDATE products SET stock = $1, updated_at = NOW() WHERE id = $2 RETURNING *
+		`, st, id)
+	} else if req.Delta != nil {
+		err = s.DB.GetContext(r.Context(), &p, `
+			UPDATE products SET stock = GREATEST(0, stock + $1), updated_at = NOW() WHERE id = $2 RETURNING *
+		`, *req.Delta, id)
+	} else {
+		writeError(w, http.StatusBadRequest, "Вкажіть нову кількість або зміну залишку")
+		return
+	}
+
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "Товар не знайдено")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Помилка оновлення залишку на складі")
+		return
+	}
+
+	me := currentUser(r)
+	if me == nil || !me.HasPermission(models.PermCostsView) {
+		p = p.WithoutCosts()
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
 func (s *Server) HandleAdminCreateProduct(w http.ResponseWriter, r *http.Request) {
 	var p models.Product
 	if err := decodeJSON(r, &p); err != nil {
@@ -108,6 +198,15 @@ func (s *Server) HandleAdminCreateProduct(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	me := currentUser(r)
+	canViewCosts := me != nil && me.HasPermission(models.PermCostsView)
+	if !canViewCosts {
+		p.PurchasePrice = 0
+		p.ShippingCost = 0
+		p.RepairCost = 0
+		p.ExpenseNote = ""
+	}
+
 	ctx := r.Context()
 	dup, err := findDuplicateSKU(ctx, s.DB, p.SKU, "")
 	if err != nil {
@@ -115,9 +214,13 @@ func (s *Server) HandleAdminCreateProduct(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if dup != nil {
+		dupOut := *dup
+		if !canViewCosts {
+			dupOut = dupOut.WithoutCosts()
+		}
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":            fmt.Sprintf("Артикул SKU \"%s\" вже зайнятий товаром \"%s\"! Змініть артикул.", p.SKU, dup.Name),
-			"duplicateProduct": dup,
+			"duplicateProduct": dupOut,
 		})
 		return
 	}
@@ -129,20 +232,20 @@ func (s *Server) HandleAdminCreateProduct(w http.ResponseWriter, r *http.Request
 
 	err = s.DB.GetContext(ctx, &p, `
 		INSERT INTO products (
-			id, sku, name, category_id, subcategory, condition,
+			id, sku, barcode, qr_code, name, category_id, subcategory, condition,
 			price, discount_percent, wholesale_price,
 			purchase_price, shipping_cost, repair_cost, expense_note,
 			stock, short_specs, description, images, testing_passport, upgrades, sort_order,
 			created_at, updated_at
 		) VALUES (
-			$1, $2, $3, $4, $5, $6,
-			$7, $8, $9,
-			$10, $11, $12, $13,
-			$14, $15, $16, $17, $18, $19, $20,
+			$1, $2, $3, $4, $5, $6, $7, $8,
+			$9, $10, $11,
+			$12, $13, $14, $15,
+			$16, $17, $18, $19, $20, $21, $22,
 			NOW(), NOW()
 		) RETURNING *
 	`,
-		p.ID, p.SKU, p.Name, p.CategoryID, p.Subcategory, p.Condition,
+		p.ID, p.SKU, p.Barcode, p.QRCode, p.Name, p.CategoryID, p.Subcategory, p.Condition,
 		p.Price, p.DiscountPercent, p.WholesalePrice,
 		p.PurchasePrice, p.ShippingCost, p.RepairCost, p.ExpenseNote,
 		p.Stock, p.ShortSpecs, p.Description, p.Images, p.TestingPassport, p.Upgrades, p.SortOrder,
@@ -152,6 +255,9 @@ func (s *Server) HandleAdminCreateProduct(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if !canViewCosts {
+		p = p.WithoutCosts()
+	}
 	writeJSON(w, http.StatusCreated, p)
 }
 
@@ -174,6 +280,9 @@ func (s *Server) HandleAdminUpdateProduct(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	me := currentUser(r)
+	canViewCosts := me != nil && me.HasPermission(models.PermCostsView)
+
 	ctx := r.Context()
 	dup, err := findDuplicateSKU(ctx, s.DB, p.SKU, id)
 	if err != nil {
@@ -181,9 +290,13 @@ func (s *Server) HandleAdminUpdateProduct(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if dup != nil {
+		dupOut := *dup
+		if !canViewCosts {
+			dupOut = dupOut.WithoutCosts()
+		}
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":            fmt.Sprintf("Артикул SKU \"%s\" вже зайнятий товаром \"%s\"! Змініть артикул.", p.SKU, dup.Name),
-			"duplicateProduct": dup,
+			"duplicateProduct": dupOut,
 		})
 		return
 	}
@@ -195,18 +308,29 @@ func (s *Server) HandleAdminUpdateProduct(w http.ResponseWriter, r *http.Request
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if !canViewCosts {
+		// Preserve internal cost fields when edited by staff without costs_view permission.
+		var cur models.Product
+		if err := tx.GetContext(ctx, &cur, `SELECT * FROM products WHERE id = $1`, id); err == nil {
+			p.PurchasePrice = cur.PurchasePrice
+			p.ShippingCost = cur.ShippingCost
+			p.RepairCost = cur.RepairCost
+			p.ExpenseNote = cur.ExpenseNote
+		}
+	}
+
 	err = tx.GetContext(ctx, &p, `
 		UPDATE products SET
-			sku = $1, name = $2, category_id = $3, subcategory = $4, condition = $5,
-			price = $6, discount_percent = $7, wholesale_price = $8,
-			purchase_price = $9, shipping_cost = $10, repair_cost = $11, expense_note = $12,
-			stock = $13, short_specs = $14, description = $15,
-			images = $16, testing_passport = $17, upgrades = $18,
+			sku = $1, barcode = $2, qr_code = $3, name = $4, category_id = $5, subcategory = $6, condition = $7,
+			price = $8, discount_percent = $9, wholesale_price = $10,
+			purchase_price = $11, shipping_cost = $12, repair_cost = $13, expense_note = $14,
+			stock = $15, short_specs = $16, description = $17,
+			images = $18, testing_passport = $19, upgrades = $20,
 			updated_at = NOW()
-		WHERE id = $19
+		WHERE id = $21
 		RETURNING *
 	`,
-		p.SKU, p.Name, p.CategoryID, p.Subcategory, p.Condition,
+		p.SKU, p.Barcode, p.QRCode, p.Name, p.CategoryID, p.Subcategory, p.Condition,
 		p.Price, p.DiscountPercent, p.WholesalePrice,
 		p.PurchasePrice, p.ShippingCost, p.RepairCost, p.ExpenseNote,
 		p.Stock, p.ShortSpecs, p.Description,
@@ -222,9 +346,11 @@ func (s *Server) HandleAdminUpdateProduct(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if err := s.recalculateAllOrdersCostsTx(ctx, tx); err != nil {
-		writeError(w, http.StatusInternalServerError, "Помилка перерахунку прибутку замовлень")
-		return
+	if canViewCosts {
+		if err := s.recalculateAllOrdersCostsTx(ctx, tx); err != nil {
+			writeError(w, http.StatusInternalServerError, "Помилка перерахунку прибутку замовлень")
+			return
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -232,6 +358,9 @@ func (s *Server) HandleAdminUpdateProduct(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if !canViewCosts {
+		p = p.WithoutCosts()
+	}
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -315,6 +444,10 @@ func (s *Server) HandleAdminQuickDiscount(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "Помилка збереження знижки")
 		return
 	}
+	me := currentUser(r)
+	if me == nil || !me.HasPermission(models.PermCostsView) {
+		p = p.WithoutCosts()
+	}
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -380,24 +513,26 @@ func (s *Server) HandleAdminQuickCosts(w http.ResponseWriter, r *http.Request) {
 }
 
 type excelImportItem struct {
-	SKU             string               `json:"sku"`
-	Name            string               `json:"name"`
-	CategoryName    string               `json:"categoryName"`
-	Subcategory     string               `json:"subcategory"`
-	Condition       string               `json:"condition"`
-	Stock           int                  `json:"stock"`
-	Price           int                  `json:"price"`
-	DiscountPercent int                  `json:"discountPercent"`
-	WholesalePrice  int                  `json:"wholesalePrice"`
-	PurchasePrice   int                  `json:"purchasePrice"`
-	ShippingCost    int                  `json:"shippingCost"`
-	RepairCost      int                  `json:"repairCost"`
-	ExpenseNote     string               `json:"expenseNote"`
-	ShortSpecs      string               `json:"shortSpecs"`
-	Description     string               `json:"description"`
-	TestingPassport []string             `json:"testingPassport"`
+	SKU             string                 `json:"sku"`
+	Barcode         string                 `json:"barcode"`
+	QRCode          string                 `json:"qrCode"`
+	Name            string                 `json:"name"`
+	CategoryName    string                 `json:"categoryName"`
+	Subcategory     string                 `json:"subcategory"`
+	Condition       string                 `json:"condition"`
+	Stock           int                    `json:"stock"`
+	Price           int                    `json:"price"`
+	DiscountPercent int                    `json:"discountPercent"`
+	WholesalePrice  int                    `json:"wholesalePrice"`
+	PurchasePrice   int                    `json:"purchasePrice"`
+	ShippingCost    int                    `json:"shippingCost"`
+	RepairCost      int                    `json:"repairCost"`
+	ExpenseNote     string                 `json:"expenseNote"`
+	ShortSpecs      string                 `json:"shortSpecs"`
+	Description     string                 `json:"description"`
+	TestingPassport []string               `json:"testingPassport"`
 	Upgrades        []models.UpgradeOption `json:"upgrades"`
-	Images          []string             `json:"images"`
+	Images          []string               `json:"images"`
 }
 
 type excelImportRequest struct {
@@ -411,6 +546,9 @@ func (s *Server) HandleAdminImportProducts(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "Немає позицій для імпорту")
 		return
 	}
+
+	me := currentUser(r)
+	canViewCosts := me != nil && me.HasPermission(models.PermCostsView)
 
 	ctx := r.Context()
 	tx, err := s.DB.BeginTxx(ctx, nil)
@@ -497,6 +635,8 @@ func (s *Server) HandleAdminImportProducts(w http.ResponseWriter, r *http.Reques
 
 		prod := models.Product{
 			SKU:             sku,
+			Barcode:         item.Barcode,
+			QRCode:          item.QRCode,
 			Name:            name,
 			CategoryID:      catID,
 			Subcategory:     strings.TrimSpace(item.Subcategory),
@@ -515,6 +655,12 @@ func (s *Server) HandleAdminImportProducts(w http.ResponseWriter, r *http.Reques
 			TestingPassport: models.StringSlice(item.TestingPassport),
 			Upgrades:        models.UpgradeSlice(item.Upgrades),
 		}
+		if !canViewCosts {
+			prod.PurchasePrice = 0
+			prod.ShippingCost = 0
+			prod.RepairCost = 0
+			prod.ExpenseNote = ""
+		}
 		if len(prod.TestingPassport) == 0 {
 			prod.TestingPassport = models.StringSlice{"Перевірено сервісом БРЕКЗІТ ТРЕЙД", "Гарантія 6 міс."}
 		}
@@ -532,17 +678,31 @@ func (s *Server) HandleAdminImportProducts(w http.ResponseWriter, r *http.Reques
 				if len(imgs) == 0 {
 					imgs = existing.Images
 				}
+				barcode := prod.Barcode
+				if barcode == "" {
+					barcode = existing.Barcode
+				}
+				qrCode := prod.QRCode
+				if qrCode == "" {
+					qrCode = existing.QRCode
+				}
+				if !canViewCosts {
+					prod.PurchasePrice = existing.PurchasePrice
+					prod.ShippingCost = existing.ShippingCost
+					prod.RepairCost = existing.RepairCost
+					prod.ExpenseNote = existing.ExpenseNote
+				}
 				_, err := tx.ExecContext(ctx, `
 					UPDATE products SET
-						sku = $1, name = $2, category_id = $3, subcategory = $4, condition = $5,
-						price = $6, discount_percent = $7, wholesale_price = $8,
-						purchase_price = $9, shipping_cost = $10, repair_cost = $11, expense_note = $12,
-						stock = $13, short_specs = $14, description = $15,
-						images = $16, testing_passport = $17, upgrades = $18,
+						sku = $1, barcode = $2, qr_code = $3, name = $4, category_id = $5, subcategory = $6, condition = $7,
+						price = $8, discount_percent = $9, wholesale_price = $10,
+						purchase_price = $11, shipping_cost = $12, repair_cost = $13, expense_note = $14,
+						stock = $15, short_specs = $16, description = $17,
+						images = $18, testing_passport = $19, upgrades = $20,
 						updated_at = NOW()
-					WHERE id = $19
+					WHERE id = $21
 				`,
-					prod.SKU, prod.Name, prod.CategoryID, prod.Subcategory, prod.Condition,
+					prod.SKU, barcode, qrCode, prod.Name, prod.CategoryID, prod.Subcategory, prod.Condition,
 					prod.Price, prod.DiscountPercent, prod.WholesalePrice,
 					prod.PurchasePrice, prod.ShippingCost, prod.RepairCost, prod.ExpenseNote,
 					prod.Stock, prod.ShortSpecs, prod.Description,
@@ -563,20 +723,20 @@ func (s *Server) HandleAdminImportProducts(w http.ResponseWriter, r *http.Reques
 		prod.SortOrder = minSort
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO products (
-				id, sku, name, category_id, subcategory, condition,
+				id, sku, barcode, qr_code, name, category_id, subcategory, condition,
 				price, discount_percent, wholesale_price,
 				purchase_price, shipping_cost, repair_cost, expense_note,
 				stock, short_specs, description, images, testing_passport, upgrades, sort_order,
 				created_at, updated_at
 			) VALUES (
-				$1, $2, $3, $4, $5, $6,
-				$7, $8, $9,
-				$10, $11, $12, $13,
-				$14, $15, $16, $17, $18, $19, $20,
+				$1, $2, $3, $4, $5, $6, $7, $8,
+				$9, $10, $11,
+				$12, $13, $14, $15,
+				$16, $17, $18, $19, $20, $21, $22,
 				NOW(), NOW()
 			)
 		`,
-			prod.ID, prod.SKU, prod.Name, prod.CategoryID, prod.Subcategory, prod.Condition,
+			prod.ID, prod.SKU, prod.Barcode, prod.QRCode, prod.Name, prod.CategoryID, prod.Subcategory, prod.Condition,
 			prod.Price, prod.DiscountPercent, prod.WholesalePrice,
 			prod.PurchasePrice, prod.ShippingCost, prod.RepairCost, prod.ExpenseNote,
 			prod.Stock, prod.ShortSpecs, prod.Description, prod.Images, prod.TestingPassport, prod.Upgrades, prod.SortOrder,
@@ -588,7 +748,7 @@ func (s *Server) HandleAdminImportProducts(w http.ResponseWriter, r *http.Reques
 		addedCount++
 	}
 
-	if updatedCount > 0 {
+	if updatedCount > 0 && canViewCosts {
 		if err := s.recalculateAllOrdersCostsTx(ctx, tx); err != nil {
 			writeError(w, http.StatusInternalServerError, "Помилка перерахунку прибутку замовлень")
 			return

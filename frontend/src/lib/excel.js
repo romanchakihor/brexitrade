@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import { calculateProductPricing, formatDateTimeUA, getProductFullUnitCost } from './utils.js';
 
-export function serializeProductsForExcel(productsList, categories) {
+export function serializeProductsForExcel(productsList, categories, canViewCosts = true) {
 	return productsList.map((p) => {
 		const catObj = categories.find((c) => c.id === p.categoryId);
 		const fullCost = getProductFullUnitCost(p);
@@ -13,8 +13,10 @@ export function serializeProductsForExcel(productsList, categories) {
 			.filter((img) => !String(img).startsWith('data:'))
 			.join(' | ');
 
-		return {
+		const baseRow = {
 			SKU: p.sku,
+			'Штрих-код': p.barcode || '',
+			'QR-код': p.qrCode || '',
 			'Назва товару': p.name,
 			Категорія: catObj ? catObj.name : 'Ноутбуки',
 			Підкатегорія: p.subcategory || '',
@@ -23,19 +25,29 @@ export function serializeProductsForExcel(productsList, categories) {
 			'Роздрібна ціна (грн)': Number(p.price) || 0,
 			'Знижка (%)': Number(p.discountPercent) || 0,
 			'Ціна зі знижкою (грн)': salePrice,
-			'Опт від 5 шт (грн)': Number(p.wholesalePrice) || 0,
-			'Ціна закупки (грн)': Number(p.purchasePrice) || 0,
-			'Доставка/Перевезення (грн)': Number(p.shippingCost) || 0,
-			'Ремонт/Інші витрати (грн)': Number(p.repairCost) || 0,
-			'Коментар витрат': p.expenseNote || '',
-			'Повна собівартість (грн)': fullCost,
-			'Чистий прибуток з 1 шт (грн)': unitProfit,
+			'Опт від 5 шт (грн)': Number(p.wholesalePrice) || 0
+		};
+
+		if (canViewCosts) {
+			Object.assign(baseRow, {
+				'Ціна закупки (грн)': Number(p.purchasePrice) || 0,
+				'Доставка/Перевезення (грн)': Number(p.shippingCost) || 0,
+				'Ремонт/Інші витрати (грн)': Number(p.repairCost) || 0,
+				'Коментар витрат': p.expenseNote || '',
+				'Повна собівартість (грн)': fullCost,
+				'Чистий прибуток з 1 шт (грн)': unitProfit
+			});
+		}
+
+		Object.assign(baseRow, {
 			'Короткі характеристики': p.shortSpecs || '',
 			Опис: p.description || '',
 			'Паспорт тестування': passportStr,
 			'Апгрейди (Назва:Ціна через |)': upgradesStr,
 			'Фото URL (через |)': urlImagesStr
-		};
+		});
+
+		return baseRow;
 	});
 }
 
@@ -43,6 +55,8 @@ export function downloadRowsAsExcelFile(rows, fileName, sheetName = 'База т
 	const worksheet = XLSX.utils.json_to_sheet(rows);
 	worksheet['!cols'] = [
 		{ wch: 16 },
+		{ wch: 18 },
+		{ wch: 22 },
 		{ wch: 46 },
 		{ wch: 22 },
 		{ wch: 24 },
@@ -73,6 +87,8 @@ export function downloadExcelTemplate() {
 	const sampleRows = [
 		{
 			SKU: 'BT-LAP-7420',
+			'Штрих-код': '5397184567890',
+			'QR-код': 'BT-QR-LAP-7420',
 			'Назва товару': 'Ноутбук Dell Latitude 7420 14" FHD IPS (i7-1185G7 / 16GB / 512GB NVMe)',
 			Категорія: 'Ноутбуки',
 			Підкатегорія: 'Бізнес-ноутбуки',
@@ -110,6 +126,9 @@ function parseExcelRow(row) {
 	const sku = String(getField('SKU', 'Артикул', 'sku', 'Артикул (SKU)')).trim();
 	const name = String(getField('Назва товару', 'Назва', 'name', 'Товар')).trim();
 	if (!sku || !name) return null;
+
+	const barcode = String(getField('Штрих-код', 'Штрихкод', 'Barcode', 'barcode', 'EAN') || '').trim();
+	const qrCode = String(getField('QR-код', 'QR', 'qrCode', 'qr_code') || '').trim();
 
 	const categoryName = String(getField('Категорія', 'category') || 'Ноутбуки').trim();
 	const subcategory = String(getField('Підкатегорія', 'subcategory') || 'Загальне').trim();
@@ -154,6 +173,8 @@ function parseExcelRow(row) {
 
 	return {
 		sku,
+		barcode,
+		qrCode,
 		name,
 		categoryName,
 		subcategory,
@@ -227,7 +248,7 @@ export function parseExcelFileForImport(file, existingProducts) {
 				}
 
 				resolve({ fileName: file.name, newItems, duplicateItems });
-			} catch (err) {
+			} catch {
 				reject(new Error('Не вдалося прочитати файл Excel. Перевірте формат .xlsx або .csv'));
 			}
 		};
@@ -236,49 +257,65 @@ export function parseExcelFileForImport(file, existingProducts) {
 	});
 }
 
-export function exportOrdersToExcel(orders) {
-	const rows = orders.map((o) => ({
-		'Номер замовлення': o.id,
-		'Дата та час': formatDateTimeUA(o.createdAt),
-		Статус: o.status,
-		'ПІБ покупця': o.customerName,
-		Телефон: o.customerPhone,
-		'Спосіб доставки': o.deliveryMethod,
-		'Адреса / Відділення': o.deliveryDetails || '',
-		'Спосіб оплати': o.paymentMethod,
-		'Товари та апгрейди': (o.items || [])
-			.map(
-				(it) =>
-					`[${it.sku}] ${it.name} x${it.qty} (${(it.selectedUpgrades || []).map((u) => u.label).join(', ') || 'база'})`
-			)
-			.join(' | '),
-		'Сума замовлення (грн)': Number(o.totalAmount) || 0,
-		'Собівартість (грн)': Number(o.totalCost) || 0,
-		'Чистий прибуток (грн)': Number(o.totalProfit) || 0,
-		'ТТН / Примітка': o.ttnAndNote || '',
-		'Коментар клієнта': o.comment || ''
-	}));
+export function exportOrdersToExcel(orders, canViewCosts = true) {
+	const rows = orders.map((o) => {
+		const base = {
+			'Номер замовлення': o.id,
+			'Дата та час': formatDateTimeUA(o.createdAt),
+			Статус: o.status,
+			'ПІБ покупця': o.customerName,
+			Телефон: o.customerPhone,
+			'Спосіб доставки': o.deliveryMethod,
+			'Адреса / Відділення': o.deliveryDetails || '',
+			'Спосіб оплати': o.paymentMethod,
+			'Товари та апгрейди': (o.items || [])
+				.map(
+					(it) =>
+						`[${it.sku}] ${it.name} x${it.qty} (${(it.selectedUpgrades || []).map((u) => u.label).join(', ') || 'база'})`
+				)
+				.join(' | '),
+			'Сума замовлення (грн)': Number(o.totalAmount) || 0
+		};
+		if (canViewCosts) {
+			Object.assign(base, {
+				'Собівартість (грн)': Number(o.totalCost) || 0,
+				'Чистий прибуток (грн)': Number(o.totalProfit) || 0
+			});
+		}
+		Object.assign(base, {
+			'ТТН / Примітка': o.ttnAndNote || '',
+			'Коментар клієнта': o.comment || ''
+		});
+		return base;
+	});
 	const dateStr = new Date().toISOString().slice(0, 10);
 	downloadRowsAsExcelFile(rows, `BREXITRADE_Orders_${dateStr}.xlsx`, 'Замовлення');
 }
 
-export function exportCrmCustomersToExcel(profiles) {
-	const rows = profiles.map((c) => ({
-		'ПІБ покупця': c.fullName,
-		Телефон: c.phone,
-		'Кількість замовлень': c.ordersCount,
-		'Статус лояльності': c.ordersCount >= 2 ? 'Постійний клієнт' : 'Новий клієнт',
-		'Загальна сума покупок LTV (грн)': c.totalLtv,
-		'Середній чек (грн)': c.avgCheck,
-		'Чистий прибуток від клієнта (грн)': c.totalNetProfit,
-		'Остання покупка': c.lastOrderDate ? formatDateTimeUA(c.lastOrderDate) : '—',
-		'Доставка за замовчуванням': c.preferredDelivery,
-		'Спосіб оплати': c.preferredPayment,
-		'Нотатка менеджера': c.notes || '',
-		'Куплені товари (історія SKU)': (c.ordersHistory || [])
-			.flatMap((o) => (o.items || []).map((i) => `[${i.sku}] ${i.name} x${i.qty}`))
-			.join(' | ')
-	}));
+export function exportCrmCustomersToExcel(profiles, canViewCosts = true) {
+	const rows = profiles.map((c) => {
+		const base = {
+			'ПІБ покупця': c.fullName,
+			Телефон: c.phone,
+			'Кількість замовлень': c.ordersCount,
+			'Статус лояльності': c.ordersCount >= 2 ? 'Постійний клієнт' : 'Новий клієнт',
+			'Загальна сума покупок LTV (грн)': c.totalLtv,
+			'Середній чек (грн)': c.avgCheck
+		};
+		if (canViewCosts) {
+			base['Чистий прибуток від клієнта (грн)'] = c.totalNetProfit;
+		}
+		Object.assign(base, {
+			'Остання покупка': c.lastOrderDate ? formatDateTimeUA(c.lastOrderDate) : '—',
+			'Доставка за замовчуванням': c.preferredDelivery,
+			'Спосіб оплати': c.preferredPayment,
+			'Нотатка менеджера': c.notes || '',
+			'Куплені товари (історія SKU)': (c.ordersHistory || [])
+				.flatMap((o) => (o.items || []).map((i) => `[${i.sku}] ${i.name} x${i.qty}`))
+				.join(' | ')
+		});
+		return base;
+	});
 	const dateStr = new Date().toISOString().slice(0, 10);
 	downloadRowsAsExcelFile(rows, `BREXITRADE_CRM_Customers_${dateStr}.xlsx`, 'База покупців CRM');
 }

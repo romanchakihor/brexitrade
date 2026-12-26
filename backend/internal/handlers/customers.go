@@ -153,6 +153,12 @@ func (s *Server) HandleAdminListCustomers(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "Не вдалося завантажити базу покупців CRM")
 		return
 	}
+	me := currentUser(r)
+	if me == nil || !me.HasPermission(models.PermCostsView) {
+		for i := range profiles {
+			profiles[i] = profiles[i].WithoutCosts()
+		}
+	}
 	writeJSON(w, http.StatusOK, profiles)
 }
 

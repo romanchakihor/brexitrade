@@ -2,6 +2,7 @@
 	import Icon from '../Icon.svelte';
 	import ProductFormModal from './ProductFormModal.svelte';
 	import ExcelImportModal from './ExcelImportModal.svelte';
+	import BarcodeScannerModal from './BarcodeScannerModal.svelte';
 	import { api } from '$lib/api.js';
 	import {
 		downloadExcelTemplate,
@@ -20,6 +21,8 @@
 	let {
 		products = [],
 		categories = [],
+		canViewCosts = true,
+		canManageUsers = false,
 		onRefresh,
 		onOpenQuickDiscount,
 		onOpenBackupRestore,
@@ -37,6 +40,8 @@
 
 	let formModalOpen = $state(false);
 	let editingProduct = $state(null);
+	let initialCodes = $state(null);
+	let scannerModalOpen = $state(false);
 
 	let excelFileInput = $state(null);
 	let pendingExcelReport = $state(null);
@@ -55,7 +60,7 @@
 				const q = search.toLowerCase();
 				const catName = (categories.find((c) => c.id === p.categoryId)?.name || '').toLowerCase();
 				const hay =
-					`${p.sku} ${p.name} ${p.subcategory || ''} ${catName} ${p.shortSpecs || ''}`.toLowerCase();
+					`${p.sku} ${p.barcode || ''} ${p.qrCode || ''} ${p.name} ${p.subcategory || ''} ${catName} ${p.shortSpecs || ''}`.toLowerCase();
 				if (!hay.includes(q)) return false;
 			}
 			return true;
@@ -151,7 +156,7 @@
 	}
 
 	function exportAllExcel() {
-		const rows = serializeProductsForExcel(products, categories);
+		const rows = serializeProductsForExcel(products, categories, canViewCosts);
 		const dateStr = new Date().toISOString().slice(0, 10);
 		downloadRowsAsExcelFile(rows, `BREXITRADE_Full_Base_${dateStr}.xlsx`);
 		showToast(`Експортовано всю базу (${rows.length} товарів) у Excel!`);
@@ -166,7 +171,7 @@
 			showToast('Немає товарів для часткового експорту', 'error');
 			return;
 		}
-		const rows = serializeProductsForExcel(target, categories);
+		const rows = serializeProductsForExcel(target, categories, canViewCosts);
 		const dateStr = new Date().toISOString().slice(0, 10);
 		downloadRowsAsExcelFile(rows, `BREXITRADE_Partial_${rows.length}items_${dateStr}.xlsx`);
 		showToast(`Експортовано частину бази (${rows.length} поз.) у Excel!`);
@@ -222,35 +227,47 @@
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div>
 			<h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">
-				📦 База товарів, Склад та Собівартість
+				📦 {canViewCosts ? 'База товарів, Склад та Собівартість' : 'База товарів та Склад'}
 			</h2>
 			<p class="text-xs text-slate-500 mt-0.5">
-				Повний облік закупки, доставки, ремонту, акційних знижок, B2B прайсу та обмін з Excel
-				(.xlsx)
+				{canViewCosts
+					? 'Повний облік закупки, доставки, ремонту, QR/штрих-кодів, акційних знижок, B2B прайсу та обмін з Excel (.xlsx)'
+					: 'Управління товарами, залишками складу, скануванням QR/штрих-кодів, B2B прайсом та обмін з Excel (.xlsx)'}
 			</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2.5">
 			<button
 				type="button"
-				onclick={() => onQuickBackupDownload?.()}
-				class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-slate-800 text-xs font-bold transition"
-				title="Скачати повну резервну копію бази даних (.json)"
+				onclick={() => (scannerModalOpen = true)}
+				class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-md transition"
 			>
-				<Icon name="download" class="w-4 h-4 text-emerald-600" />
-				Резервна копія бази
+				<Icon name="qr-code" class="w-4 h-4 text-emerald-400" />
+				Сканер QR / Штрих-коду
 			</button>
-			<button
-				type="button"
-				onclick={() => onOpenBackupRestore?.()}
-				class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-400 text-slate-800 text-xs font-bold transition"
-				title="Відновити базу даних із файлу резервної копії"
-			>
-				<Icon name="database" class="w-4 h-4 text-blue-600" />
-				Відновити базу
-			</button>
+			{#if canManageUsers}
+				<button
+					type="button"
+					onclick={() => onQuickBackupDownload?.()}
+					class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-slate-800 text-xs font-bold transition"
+					title="Скачати повну резервну копію бази даних (.json)"
+				>
+					<Icon name="download" class="w-4 h-4 text-emerald-600" />
+					Резервна копія бази
+				</button>
+				<button
+					type="button"
+					onclick={() => onOpenBackupRestore?.()}
+					class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-400 text-slate-800 text-xs font-bold transition"
+					title="Відновити базу даних із файлу резервної копії"
+				>
+					<Icon name="database" class="w-4 h-4 text-blue-600" />
+					Відновити базу
+				</button>
+			{/if}
 			<button
 				type="button"
 				onclick={() => {
+					initialCodes = null;
 					editingProduct = null;
 					formModalOpen = true;
 				}}
@@ -263,7 +280,7 @@
 	</div>
 
 	<!-- KPI Картки фінансів складу -->
-	<div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+	<div class="grid sm:grid-cols-2 {canViewCosts ? 'lg:grid-cols-4' : 'lg:grid-cols-2'} gap-4">
 		<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
 			<div class="text-xs font-semibold text-slate-500 flex items-center justify-between">
 				<span>Всього позицій / Одиниць</span>
@@ -276,16 +293,18 @@
 			<div class="text-[11px] text-slate-400 mt-1">Активний асортимент магазину</div>
 		</div>
 
-		<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-			<div class="text-xs font-semibold text-slate-500 flex items-center justify-between">
-				<span>Вкладено у склад (Собівартість)</span>
-				<Icon name="lock" class="w-4 h-4 text-amber-600" />
+		{#if canViewCosts}
+			<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+				<div class="text-xs font-semibold text-slate-500 flex items-center justify-between">
+					<span>Вкладено у склад (Собівартість)</span>
+					<Icon name="lock" class="w-4 h-4 text-amber-600" />
+				</div>
+				<div class="text-2xl font-extrabold text-slate-900 mt-1.5">
+					{formatUAH(kpis.totalInvested)}
+				</div>
+				<div class="text-[11px] text-amber-700 font-medium mt-1">Закупка + Перевезення + Ремонт</div>
 			</div>
-			<div class="text-2xl font-extrabold text-slate-900 mt-1.5">
-				{formatUAH(kpis.totalInvested)}
-			</div>
-			<div class="text-[11px] text-amber-700 font-medium mt-1">Закупка + Перевезення + Ремонт</div>
-		</div>
+		{/if}
 
 		<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
 			<div class="text-xs font-semibold text-slate-500 flex items-center justify-between">
@@ -298,24 +317,26 @@
 			<div class="text-[11px] text-slate-500 mt-1">За поточними цінами зі знижками</div>
 		</div>
 
-		<div
-			class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm bg-gradient-to-br from-white to-emerald-50/50"
-		>
-			<div class="text-xs font-semibold text-emerald-800 flex items-center justify-between">
-				<span>Очікуваний чистий прибуток</span>
-				<Icon name="trending-up" class="w-4 h-4 text-emerald-600" />
-			</div>
+		{#if canViewCosts}
 			<div
-				class="text-2xl font-extrabold {kpis.expectedNetProfit >= 0
-					? 'text-emerald-600'
-					: 'text-rose-600'} mt-1.5"
+				class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm bg-gradient-to-br from-white to-emerald-50/50"
 			>
-				{kpis.expectedNetProfit >= 0 ? '+' : ''}{formatUAH(kpis.expectedNetProfit)}
+				<div class="text-xs font-semibold text-emerald-800 flex items-center justify-between">
+					<span>Очікуваний чистий прибуток</span>
+					<Icon name="trending-up" class="w-4 h-4 text-emerald-600" />
+				</div>
+				<div
+					class="text-2xl font-extrabold {kpis.expectedNetProfit >= 0
+						? 'text-emerald-600'
+						: 'text-rose-600'} mt-1.5"
+				>
+					{kpis.expectedNetProfit >= 0 ? '+' : ''}{formatUAH(kpis.expectedNetProfit)}
+				</div>
+				<div class="text-[11px] text-emerald-700 font-medium mt-1">
+					Середня рентабельність: {kpis.roi}%
+				</div>
 			</div>
-			<div class="text-[11px] text-emerald-700 font-medium mt-1">
-				Середня рентабельність: {kpis.roi}%
-			</div>
-		</div>
+		{/if}
 	</div>
 
 	<!-- БЛОК EXCEL -->
@@ -395,7 +416,7 @@
 				<input
 					type="text"
 					bind:value={search}
-					placeholder="Пошук за Артикулом (SKU), назвою, описом..."
+					placeholder="Пошук за Артикулом (SKU), Штрих-кодом, QR-кодом, назвою..."
 					class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-emerald-500"
 				/>
 			</div>
@@ -511,20 +532,24 @@
 					<tr class="bg-slate-900 text-slate-200 uppercase text-[10px] tracking-wider">
 						<th class="py-3.5 px-3 w-9 text-center">✓</th>
 						<th class="py-3.5 px-3">Фото</th>
-						<th class="py-3.5 px-3">SKU / Назва / Категорія</th>
+						<th class="py-3.5 px-3">SKU / Коди / Назва / Категорія</th>
 						<th class="py-3.5 px-3 text-center">Залишок</th>
-						<th class="py-3.5 px-3 bg-amber-950/40 text-amber-200"
-							>🔒 Собівартість (Тільки Адмін)</th
-						>
+						{#if canViewCosts}
+							<th class="py-3.5 px-3 bg-amber-950/40 text-amber-200"
+								>🔒 Собівартість (Тільки Адмін)</th
+							>
+						{/if}
 						<th class="py-3.5 px-3">Ціна вітрини & Опт B2B</th>
-						<th class="py-3.5 px-3">Чистий прибуток (1 шт.)</th>
+						{#if canViewCosts}
+							<th class="py-3.5 px-3">Чистий прибуток (1 шт.)</th>
+						{/if}
 						<th class="py-3.5 px-3 text-right">Дії</th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-slate-200">
 					{#if filtered.length === 0}
 						<tr>
-							<td colspan="8" class="py-10 text-center text-slate-500">
+							<td colspan={canViewCosts ? 8 : 6} class="py-10 text-center text-slate-500">
 								За вказаними фільтрами товарів не знайдено.
 							</td>
 						</tr>
@@ -573,6 +598,20 @@
 												? 'bg-blue-100 text-blue-800'
 												: 'bg-slate-800 text-emerald-300'}">{p.condition}</span
 										>
+										{#if p.barcode}
+											<span
+												class="font-mono px-1.5 py-0.5 rounded bg-blue-50 text-blue-900 border border-blue-200 text-[10px] font-bold"
+												title="Штрих-код"
+												>Штрих: {p.barcode}</span
+											>
+										{/if}
+										{#if p.qrCode}
+											<span
+												class="font-mono px-1.5 py-0.5 rounded bg-purple-50 text-purple-900 border border-purple-200 text-[10px] font-bold"
+												title="QR-код"
+												>QR: {p.qrCode}</span
+											>
+										{/if}
 									</div>
 									<div class="font-bold text-slate-900 leading-snug line-clamp-2">{p.name}</div>
 									<div class="text-[11px] text-slate-500 mt-0.5">
@@ -592,24 +631,26 @@
 										{Number(p.stock) || 0} шт.
 									</span>
 								</td>
-								<td class="py-3 px-3 align-middle bg-amber-50/50">
-									<div class="font-extrabold text-slate-900 text-xs">{formatUAH(fullUnitCost)}</div>
-									<div class="text-[10px] text-slate-600 leading-tight mt-0.5 space-y-0.5">
-										<div>Закупка: <strong>{formatUAH(purchase)}</strong></div>
-										<div>
-											Доставка: <strong>{formatUAH(shipping)}</strong> | Ремонт:
-											<strong>{formatUAH(repair)}</strong>
-										</div>
-										{#if p.expenseNote}
-											<div
-												class="text-amber-800 italic truncate max-w-[190px]"
-												title={p.expenseNote}
-											>
-												«{p.expenseNote}»
+								{#if canViewCosts}
+									<td class="py-3 px-3 align-middle bg-amber-50/50">
+										<div class="font-extrabold text-slate-900 text-xs">{formatUAH(fullUnitCost)}</div>
+										<div class="text-[10px] text-slate-600 leading-tight mt-0.5 space-y-0.5">
+											<div>Закупка: <strong>{formatUAH(purchase)}</strong></div>
+											<div>
+												Доставка: <strong>{formatUAH(shipping)}</strong> | Ремонт:
+												<strong>{formatUAH(repair)}</strong>
 											</div>
-										{/if}
-									</div>
-								</td>
+											{#if p.expenseNote}
+												<div
+													class="text-amber-800 italic truncate max-w-[190px]"
+													title={p.expenseNote}
+												>
+													«{p.expenseNote}»
+												</div>
+											{/if}
+										</div>
+									</td>
+								{/if}
 								<td class="py-3 px-3 align-middle whitespace-nowrap">
 									{#if pricing.discountPct > 0}
 										<div class="flex items-center gap-1.5">
@@ -629,23 +670,26 @@
 										Опт B2B (5+): {formatUAH(pricing.tier5Unit)}
 									</div>
 								</td>
-								<td class="py-3 px-3 align-middle whitespace-nowrap">
-									<div
-										class="inline-flex flex-col px-2.5 py-1.5 rounded-xl border {netProfitUnit >= 0
-											? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-											: 'bg-rose-50 border-rose-200 text-rose-800'}"
-									>
-										<span class="font-extrabold text-xs"
-											>{netProfitUnit >= 0 ? '+' : ''}{formatUAH(netProfitUnit)}</span
+								{#if canViewCosts}
+									<td class="py-3 px-3 align-middle whitespace-nowrap">
+										<div
+											class="inline-flex flex-col px-2.5 py-1.5 rounded-xl border {netProfitUnit >= 0
+												? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+												: 'bg-rose-50 border-rose-200 text-rose-800'}"
 										>
-										<span class="text-[10px] font-semibold">Маржа: {marginPct}%</span>
-									</div>
-								</td>
+											<span class="font-extrabold text-xs"
+												>{netProfitUnit >= 0 ? '+' : ''}{formatUAH(netProfitUnit)}</span
+											>
+											<span class="text-[10px] font-semibold">Маржа: {marginPct}%</span>
+										</div>
+									</td>
+								{/if}
 								<td class="py-3 px-3 align-middle text-right whitespace-nowrap">
 									<div class="inline-flex items-center gap-1">
 										<button
 											type="button"
 											onclick={() => {
+												initialCodes = null;
 												editingProduct = p;
 												formModalOpen = true;
 											}}
@@ -683,13 +727,39 @@
 <ProductFormModal
 	open={formModalOpen}
 	{editingProduct}
+	{initialCodes}
+	{canViewCosts}
 	{categories}
 	{products}
-	onClose={() => (formModalOpen = false)}
+	onClose={() => {
+		formModalOpen = false;
+		initialCodes = null;
+	}}
 	onSaved={onRefresh}
 	onSwitchProduct={(dup) => {
+		initialCodes = null;
 		editingProduct = dup;
 	}}
+/>
+
+<BarcodeScannerModal
+	open={scannerModalOpen}
+	mode="warehouse"
+	onClose={() => (scannerModalOpen = false)}
+	onCreateProductWithCode={(codes) => {
+		editingProduct = null;
+		initialCodes = codes;
+		formModalOpen = true;
+	}}
+	onEditProduct={(prod) => {
+		initialCodes = null;
+		editingProduct = prod;
+		formModalOpen = true;
+	}}
+	onFilterByCode={(code) => {
+		search = code;
+	}}
+	onStockChanged={onRefresh}
 />
 
 <ExcelImportModal
