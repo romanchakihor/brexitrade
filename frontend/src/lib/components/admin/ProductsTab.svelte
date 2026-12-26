@@ -17,7 +17,14 @@
 		getProductFullUnitCost
 	} from '$lib/utils.js';
 
-	let { products = [], categories = [], onRefresh, onOpenQuickDiscount } = $props();
+	let {
+		products = [],
+		categories = [],
+		onRefresh,
+		onOpenQuickDiscount,
+		onOpenBackupRestore,
+		onQuickBackupDownload
+	} = $props();
 
 	let search = $state('');
 	let categoryId = $state('all');
@@ -36,7 +43,6 @@
 	let importingExcel = $state(false);
 
 	let deleteConfirmProduct = $state(null);
-	let resetDemoConfirmOpen = $state(false);
 
 	let filtered = $derived.by(() => {
 		return products.filter((p) => {
@@ -210,18 +216,6 @@
 			showToast(err.message || 'Помилка видалення товару', 'error');
 		}
 	}
-
-	async function confirmResetDemo() {
-		try {
-			await api.resetDemoData();
-			selectedIds = [];
-			resetDemoConfirmOpen = false;
-			showToast('Демо-базу даних успішно відновлено!');
-			await onRefresh?.();
-		} catch (err) {
-			showToast(err.message || 'Помилка скидання демо-бази', 'error');
-		}
-	}
 </script>
 
 <div class="space-y-6">
@@ -238,12 +232,21 @@
 		<div class="flex flex-wrap items-center gap-2.5">
 			<button
 				type="button"
-				onclick={() => (resetDemoConfirmOpen = true)}
-				class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold transition"
-				title="Відновити початкові демо-товари"
+				onclick={() => onQuickBackupDownload?.()}
+				class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-slate-800 text-xs font-bold transition"
+				title="Скачати повну резервну копію бази даних (.json)"
 			>
-				<Icon name="rotate-ccw" class="w-4 h-4 text-slate-500" />
-				Скинути демо-дані
+				<Icon name="download" class="w-4 h-4 text-emerald-600" />
+				Резервна копія бази
+			</button>
+			<button
+				type="button"
+				onclick={() => onOpenBackupRestore?.()}
+				class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-400 text-slate-800 text-xs font-bold transition"
+				title="Відновити базу даних із файлу резервної копії"
+			>
+				<Icon name="database" class="w-4 h-4 text-blue-600" />
+				Відновити базу
 			</button>
 			<button
 				type="button"
@@ -725,52 +728,6 @@
 					class="px-4 py-2 rounded-xl bg-rose-600 text-xs font-bold text-white"
 				>
 					Видалити назавжди
-				</button>
-			</div>
-		</div>
-	</div>
-{/if}
-
-{#if resetDemoConfirmOpen}
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		onclick={(e) => {
-			if (e.target === e.currentTarget) resetDemoConfirmOpen = false;
-		}}
-		class="fixed inset-0 z-[65] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-	>
-		<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 border border-slate-200 space-y-3">
-			<div class="flex items-center gap-3">
-				<div
-					class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"
-				>
-					<Icon name="rotate-ccw" class="w-5 h-5" />
-				</div>
-				<div>
-					<h4 class="font-extrabold text-sm text-slate-900">
-						Скинути базу до початкових демо-даних?
-					</h4>
-					<p class="text-xs text-slate-500">
-						Всі поточні зміни товарів, категорій та тестових замовлень буде відновлено до
-						заводського стану BREXITRADE.
-					</p>
-				</div>
-			</div>
-			<div class="flex justify-end gap-2 pt-2">
-				<button
-					type="button"
-					onclick={() => (resetDemoConfirmOpen = false)}
-					class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
-				>
-					Скасувати
-				</button>
-				<button
-					type="button"
-					onclick={confirmResetDemo}
-					class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white"
-				>
-					Так, скинути базу
 				</button>
 			</div>
 		</div>

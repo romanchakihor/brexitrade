@@ -69,33 +69,6 @@ func runMigrations(conn *sqlx.DB) error {
 	return nil
 }
 
-// ResetDemoData restores factory demo data with fresh relative order timestamps.
-func ResetDemoData(ctx context.Context, conn *sqlx.DB) error {
-	downSQL, err := migrations.FS.ReadFile("000002_seed_demo_data.down.sql")
-	if err != nil {
-		return err
-	}
-	upSQL, err := migrations.FS.ReadFile("000002_seed_demo_data.up.sql")
-	if err != nil {
-		return err
-	}
-
-	tx, err := conn.BeginTxx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if _, err := tx.ExecContext(ctx, string(downSQL)); err != nil {
-		return fmt.Errorf("clear existing data: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, string(upSQL)); err != nil {
-		return fmt.Errorf("re-seed demo data: %w", err)
-	}
-
-	return tx.Commit()
-}
-
 func ResetDefaultSiteDesign(ctx context.Context, conn *sqlx.DB) (models.SiteDesign, error) {
 	def := models.DefaultSiteDesign()
 	_, err := conn.ExecContext(ctx, `

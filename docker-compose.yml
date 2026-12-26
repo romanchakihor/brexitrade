@@ -55,7 +55,7 @@ services:
       HOST: "0.0.0.0"
       PORT: "3000"
       BACKEND_URL: http://backend:8080
-      BODY_SIZE_LIMIT: "25M"
+      BODY_SIZE_LIMIT: "50M"
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
 

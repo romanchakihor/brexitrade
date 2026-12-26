@@ -23,7 +23,8 @@ func (s *Server) Router() http.Handler {
 
 	// Protected Admin ERP / CRM endpoints
 	mux.HandleFunc("GET /api/admin/bootstrap", admin(s.HandleAdminBootstrap))
-	mux.HandleFunc("POST /api/admin/reset-demo", admin(s.HandleAdminResetDemo))
+	mux.HandleFunc("GET /api/admin/backup", admin(s.HandleAdminExportBackup))
+	mux.HandleFunc("POST /api/admin/restore", admin(s.HandleAdminRestoreBackup))
 
 	// Products & Warehouse
 	mux.HandleFunc("GET /api/admin/products", admin(s.HandleAdminListProducts))

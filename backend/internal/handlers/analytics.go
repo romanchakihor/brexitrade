@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"brexitrade/backend/internal/db"
 	"brexitrade/backend/internal/models"
 )
 
@@ -58,20 +57,6 @@ func (s *Server) HandleAdminBootstrap(w http.ResponseWriter, r *http.Request) {
 	payload, err := s.buildAdminBootstrapPayload(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не вдалося завантажити дані кабінету адміністратора")
-		return
-	}
-	writeJSON(w, http.StatusOK, payload)
-}
-
-func (s *Server) HandleAdminResetDemo(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	if err := db.ResetDemoData(ctx, s.DB); err != nil {
-		writeError(w, http.StatusInternalServerError, "Не вдалося відновити демо-базу: "+err.Error())
-		return
-	}
-	payload, err := s.buildAdminBootstrapPayload(ctx)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Помилка оновлення даних після скидання")
 		return
 	}
 	writeJSON(w, http.StatusOK, payload)

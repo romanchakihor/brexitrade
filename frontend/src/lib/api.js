@@ -72,7 +72,30 @@ export const api = {
 	verifyAdmin: () => apiFetch('/api/auth/verify'),
 
 	getAdminBootstrap: () => apiFetch('/api/admin/bootstrap'),
-	resetDemoData: () => apiFetch('/api/admin/reset-demo', { method: 'POST' }),
+	exportDatabaseBackup: async () => {
+		const backupData = await apiFetch('/api/admin/backup');
+		const now = new Date();
+		const pad = (n) => String(n).padStart(2, '0');
+		const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+		const fileName = `BREXITRADE_DB_Backup_${stamp}.json`;
+		const blob = new Blob([JSON.stringify(backupData, null, 2)], {
+			type: 'application/json;charset=utf-8'
+		});
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = fileName;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		URL.revokeObjectURL(url);
+		return { fileName, counts: backupData?.counts };
+	},
+	restoreDatabaseBackup: (backupPayload) =>
+		apiFetch('/api/admin/restore', {
+			method: 'POST',
+			body: JSON.stringify(backupPayload)
+		}),
 
 	// Products
 	listProducts: () => apiFetch('/api/admin/products'),

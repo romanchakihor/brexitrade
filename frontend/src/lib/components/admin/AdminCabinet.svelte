@@ -6,6 +6,7 @@
 	import CrmTab from './CrmTab.svelte';
 	import DesignTab from './DesignTab.svelte';
 	import AnalyticsTab from './AnalyticsTab.svelte';
+	import BackupRestoreModal from './BackupRestoreModal.svelte';
 	import { api } from '$lib/api.js';
 	import { showToast } from '$lib/stores/toast.js';
 	import {
@@ -37,6 +38,7 @@
 	let quickCostShipping = $state(0);
 	let quickCostRepair = $state(0);
 	let quickCostNote = $state('');
+	let backupModalOpen = $state(false);
 
 	let newOrdersCount = $derived(
 		orders.filter(
@@ -119,6 +121,15 @@
 		highlightCustomerId = matched ? matched.id : null;
 		activeTab = 'crm';
 	}
+
+	async function handleQuickBackupDownload() {
+		try {
+			const res = await api.exportDatabaseBackup();
+			showToast(`Резервну копію бази збережено у файл ${res.fileName}!`);
+		} catch (err) {
+			showToast(err.message || 'Помилка створення резервної копії', 'error');
+		}
+	}
 </script>
 
 <div id="adminCabinetView" class="min-h-screen bg-slate-100 flex flex-col">
@@ -146,7 +157,15 @@
 				</div>
 			</div>
 
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-2.5">
+				<button
+					type="button"
+					onclick={() => (backupModalOpen = true)}
+					class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition"
+				>
+					<Icon name="database" class="w-4 h-4 text-emerald-400" />
+					Бекап / Відновлення бази
+				</button>
 				<button
 					type="button"
 					onclick={() => onExitAdmin?.(false)}
@@ -250,6 +269,8 @@
 				{categories}
 				onRefresh={loadBootstrap}
 				onOpenQuickDiscount={openQuickDiscount}
+				onOpenBackupRestore={() => (backupModalOpen = true)}
+				onQuickBackupDownload={handleQuickBackupDownload}
 			/>
 		{:else if activeTab === 'categories'}
 			<CategoriesTab {categories} {products} onRefresh={loadBootstrap} />
@@ -437,3 +458,15 @@
 		</form>
 	</div>
 {/if}
+
+<BackupRestoreModal
+	open={backupModalOpen}
+	currentCounts={{
+		categories: categories.length,
+		products: products.length,
+		orders: orders.length,
+		customers: customers.length
+	}}
+	onClose={() => (backupModalOpen = false)}
+	onRestored={loadBootstrap}
+/>
