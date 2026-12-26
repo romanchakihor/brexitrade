@@ -1,0 +1,23 @@
+# Dependencies & build outputs
+node_modules/
+frontend/.svelte-kit/
+frontend/build/
+frontend/dist/
+
+# Go binaries
+backend/brexitrade-api
+backend/brexitrade-api.exe
+backend/tmp/
+*.exe
+*.out
+
+# Environment & local secrets
+.env
+.env.local
+.env.*.local
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

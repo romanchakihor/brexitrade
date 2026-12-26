@@ -1,0 +1,480 @@
+package models
+
+import (
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
+	"math"
+	"time"
+)
+
+func JSRound(val float64) int {
+	return int(math.Floor(val + 0.5))
+}
+
+// StringSlice maps PostgreSQL JSONB array of strings <-> []string.
+type StringSlice []string
+
+func (s *StringSlice) Scan(src any) error {
+	if src == nil {
+		*s = []string{}
+		return nil
+	}
+	bytes, ok := src.([]byte)
+	if !ok {
+		return errors.New("StringSlice: expected []byte")
+	}
+	var out []string
+	if err := json.Unmarshal(bytes, &out); err != nil {
+		return err
+	}
+	if out == nil {
+		out = []string{}
+	}
+	*s = out
+	return nil
+}
+
+func (s StringSlice) Value() (driver.Value, error) {
+	if s == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(s)
+}
+
+type UpgradeOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Price int    `json:"price"`
+}
+
+type UpgradeSlice []UpgradeOption
+
+func (s *UpgradeSlice) Scan(src any) error {
+	if src == nil {
+		*s = []UpgradeOption{}
+		return nil
+	}
+	bytes, ok := src.([]byte)
+	if !ok {
+		return errors.New("UpgradeSlice: expected []byte")
+	}
+	var out []UpgradeOption
+	if err := json.Unmarshal(bytes, &out); err != nil {
+		return err
+	}
+	if out == nil {
+		out = []UpgradeOption{}
+	}
+	*s = out
+	return nil
+}
+
+func (s UpgradeSlice) Value() (driver.Value, error) {
+	if s == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(s)
+}
+
+type SelectedUpgrade struct {
+	Label string `json:"label"`
+	Price int    `json:"price"`
+}
+
+type SelectedUpgradeSlice []SelectedUpgrade
+
+func (s *SelectedUpgradeSlice) Scan(src any) error {
+	if src == nil {
+		*s = []SelectedUpgrade{}
+		return nil
+	}
+	bytes, ok := src.([]byte)
+	if !ok {
+		return errors.New("SelectedUpgradeSlice: expected []byte")
+	}
+	var out []SelectedUpgrade
+	if err := json.Unmarshal(bytes, &out); err != nil {
+		return err
+	}
+	if out == nil {
+		out = []SelectedUpgrade{}
+	}
+	*s = out
+	return nil
+}
+
+func (s SelectedUpgradeSlice) Value() (driver.Value, error) {
+	if s == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(s)
+}
+
+type SiteDesign struct {
+	ID                 int       `db:"id" json:"-"`
+	HeroBadge          string    `db:"hero_badge" json:"heroBadge"`
+	HeroTitle          string    `db:"hero_title" json:"heroTitle"`
+	HeroSubtitle       string    `db:"hero_subtitle" json:"heroSubtitle"`
+	CompanyAbout       string    `db:"company_about" json:"companyAbout"`
+	CatalogTitle       string    `db:"catalog_title" json:"catalogTitle"`
+	ContactPhone       string    `db:"contact_phone" json:"contactPhone"`
+	ContactEmail       string    `db:"contact_email" json:"contactEmail"`
+	ContactAddress     string    `db:"contact_address" json:"contactAddress"`
+	FontFamily         string    `db:"font_family" json:"fontFamily"`
+	BaseFontSize       string    `db:"base_font_size" json:"baseFontSize"`
+	HeroTitleScale     string    `db:"hero_title_scale" json:"heroTitleScale"`
+	HeroBgImage        string    `db:"hero_bg_image" json:"heroBgImage"`
+	HeroOverlayOpacity float64   `db:"hero_overlay_opacity" json:"heroOverlayOpacity"`
+	AccentTheme        string    `db:"accent_theme" json:"accentTheme"`
+	StoreBgTheme       string    `db:"store_bg_theme" json:"storeBgTheme"`
+	UpdatedAt          time.Time `db:"updated_at" json:"-"`
+}
+
+func DefaultSiteDesign() SiteDesign {
+	return SiteDesign{
+		ID:                 1,
+		HeroBadge:          "Прямі поставки з Великої Британії та ЄС • Склад в Україні",
+		HeroTitle:          "Професійна IT-техніка, сервери та побутові прилади з Британії і Європи",
+		HeroSubtitle:       "Компанія «БРЕКЗІТ ТРЕЙД» — прямі поставки вживаної (пост-лізингової) та нової техніки з Великої Британії та Європи (Dell, ThinkPad, HP, Cisco, MikroTik, DeLonghi, Dyson). Кожен пристрій проходить інженерний стрес-тест і отримує Паспорт тестування та гарантію.",
+		CompanyAbout:       "«БРЕКЗІТ ТРЕЙД» спеціалізується на прямому імпорті пост-лізингового парку IT-обладнання великих британських та європейських компаній, а також продажу нового мережевого устаткування. У нашому сервісному центрі кожен ноутбук, сервер, PoE-комутатор чи кавомашина проходить повну діагностику, чистку та тестування під навантаженням.",
+		CatalogTitle:       "Каталог обладнання та техніки",
+		ContactPhone:       "+38 (067) 555-24-80",
+		ContactEmail:       "sales@brexitrade.ua",
+		ContactAddress:     "Україна, м. Львів / Київська кільцева, логістичний хаб «БРЕКЗІТ ТРЕЙД»",
+		FontFamily:         "Inter",
+		BaseFontSize:       "16",
+		HeroTitleScale:     "normal",
+		HeroBgImage:        "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1600&q=80",
+		HeroOverlayOpacity: 0.84,
+		AccentTheme:        "emerald",
+		StoreBgTheme:       "slate",
+	}
+}
+
+type Category struct {
+	ID            string      `db:"id" json:"id"`
+	Name          string      `db:"name" json:"name"`
+	Icon          string      `db:"icon" json:"icon"`
+	Subcategories StringSlice `db:"subcategories" json:"subcategories"`
+	SortOrder     int         `db:"sort_order" json:"sortOrder"`
+	CreatedAt     time.Time   `db:"created_at" json:"-"`
+}
+
+type Product struct {
+	ID              string       `db:"id" json:"id"`
+	SKU             string       `db:"sku" json:"sku"`
+	Name            string       `db:"name" json:"name"`
+	CategoryID      string       `db:"category_id" json:"categoryId"`
+	Subcategory     string       `db:"subcategory" json:"subcategory"`
+	Condition       string       `db:"condition" json:"condition"`
+	Price           int          `db:"price" json:"price"`
+	DiscountPercent int          `db:"discount_percent" json:"discountPercent"`
+	WholesalePrice  int          `db:"wholesale_price" json:"wholesalePrice"`
+	PurchasePrice   int          `db:"purchase_price" json:"purchasePrice"`
+	ShippingCost    int          `db:"shipping_cost" json:"shippingCost"`
+	RepairCost      int          `db:"repair_cost" json:"repairCost"`
+	ExpenseNote     string       `db:"expense_note" json:"expenseNote"`
+	Stock           int          `db:"stock" json:"stock"`
+	ShortSpecs      string       `db:"short_specs" json:"shortSpecs"`
+	Description     string       `db:"description" json:"description"`
+	Images          StringSlice  `db:"images" json:"images"`
+	TestingPassport StringSlice  `db:"testing_passport" json:"testingPassport"`
+	Upgrades        UpgradeSlice `db:"upgrades" json:"upgrades"`
+	SortOrder       int          `db:"sort_order" json:"sortOrder"`
+	CreatedAt       time.Time    `db:"created_at" json:"createdAt"`
+	UpdatedAt       time.Time    `db:"updated_at" json:"updatedAt"`
+}
+
+// PublicProduct omits internal cost & expense fields for storefront visitors.
+type PublicProduct struct {
+	ID              string       `json:"id"`
+	SKU             string       `json:"sku"`
+	Name            string       `json:"name"`
+	CategoryID      string       `json:"categoryId"`
+	Subcategory     string       `json:"subcategory"`
+	Condition       string       `json:"condition"`
+	Price           int          `json:"price"`
+	DiscountPercent int          `json:"discountPercent"`
+	WholesalePrice  int          `json:"wholesalePrice"`
+	Stock           int          `json:"stock"`
+	ShortSpecs      string       `json:"shortSpecs"`
+	Description     string       `json:"description"`
+	Images          StringSlice  `json:"images"`
+	TestingPassport StringSlice  `json:"testingPassport"`
+	Upgrades        UpgradeSlice `json:"upgrades"`
+	SortOrder       int          `json:"sortOrder"`
+}
+
+func (p Product) ToPublic() PublicProduct {
+	imgs := p.Images
+	if imgs == nil {
+		imgs = StringSlice{}
+	}
+	tp := p.TestingPassport
+	if tp == nil {
+		tp = StringSlice{}
+	}
+	upgs := p.Upgrades
+	if upgs == nil {
+		upgs = UpgradeSlice{}
+	}
+	return PublicProduct{
+		ID:              p.ID,
+		SKU:             p.SKU,
+		Name:            p.Name,
+		CategoryID:      p.CategoryID,
+		Subcategory:     p.Subcategory,
+		Condition:       p.Condition,
+		Price:           p.Price,
+		DiscountPercent: p.DiscountPercent,
+		WholesalePrice:  p.WholesalePrice,
+		Stock:           p.Stock,
+		ShortSpecs:      p.ShortSpecs,
+		Description:     p.Description,
+		Images:          imgs,
+		TestingPassport: tp,
+		Upgrades:        upgs,
+		SortOrder:       p.SortOrder,
+	}
+}
+
+func (p Product) FullUnitCost() int {
+	return p.PurchasePrice + p.ShippingCost + p.RepairCost
+}
+
+type PricingResult struct {
+	BaseRawPrice          int
+	DiscountPct           int
+	RetailDiscountedUnit  int
+	Tier3Unit             int
+	Tier5Unit             int
+	ActiveTier            int
+	TierLabel             string
+	ActiveDeviceUnit      int
+	ChosenUpgrades        []SelectedUpgrade
+	UpgradesSumPerUnit    int
+	FinalUnitWithUpgrades int
+	LineTotal             int
+	TotalSavings          int
+}
+
+func CalculateProductPricing(p Product, qty int, selectedUpgradeIDs []string) PricingResult {
+	if qty < 1 {
+		qty = 1
+	}
+	baseRaw := p.Price
+	if baseRaw < 0 {
+		baseRaw = 0
+	}
+	disc := p.DiscountPercent
+	if disc < 0 {
+		disc = 0
+	}
+	if disc > 90 {
+		disc = 90
+	}
+
+	retailDiscounted := JSRound(float64(baseRaw) * (1.0 - float64(disc)/100.0))
+	tier3 := JSRound(float64(retailDiscounted) * 0.95)
+	configuredWholesale := p.WholesalePrice
+	if configuredWholesale <= 0 {
+		configuredWholesale = JSRound(float64(retailDiscounted) * 0.88)
+	}
+	tier5 := configuredWholesale
+	if tier3 < tier5 {
+		tier5 = tier3
+	}
+
+	activeUnit := retailDiscounted
+	activeTier := 1
+	tierLabel := "Стандартна ціна (1–2 шт.)"
+	if disc > 0 {
+		tierLabel = "Акція -" + itoa(disc) + "%"
+	}
+
+	if qty >= 5 {
+		activeUnit = tier5
+		activeTier = 5
+		tierLabel = "Оптова ціна B2B (від 5 шт.)"
+	} else if qty >= 3 {
+		activeUnit = tier3
+		activeTier = 3
+		tierLabel = "Корпоративна знижка -5% (3–4 шт.)"
+	}
+
+	idSet := make(map[string]bool, len(selectedUpgradeIDs))
+	for _, id := range selectedUpgradeIDs {
+		idSet[id] = true
+	}
+
+	chosen := make([]SelectedUpgrade, 0)
+	upgradesSum := 0
+	for _, u := range p.Upgrades {
+		if idSet[u.ID] {
+			chosen = append(chosen, SelectedUpgrade{Label: u.Label, Price: u.Price})
+			upgradesSum += u.Price
+		}
+	}
+
+	finalUnit := activeUnit + upgradesSum
+	lineTotal := finalUnit * qty
+	fullBaseTotal := (baseRaw + upgradesSum) * qty
+	savings := fullBaseTotal - lineTotal
+	if savings < 0 {
+		savings = 0
+	}
+
+	return PricingResult{
+		BaseRawPrice:          baseRaw,
+		DiscountPct:           disc,
+		RetailDiscountedUnit:  retailDiscounted,
+		Tier3Unit:             tier3,
+		Tier5Unit:             tier5,
+		ActiveTier:            activeTier,
+		TierLabel:             tierLabel,
+		ActiveDeviceUnit:      activeUnit,
+		ChosenUpgrades:        chosen,
+		UpgradesSumPerUnit:    upgradesSum,
+		FinalUnitWithUpgrades: finalUnit,
+		LineTotal:             lineTotal,
+		TotalSavings:          savings,
+	}
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := false
+	if n < 0 {
+		neg = true
+		n = -n
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
+
+type OrderItem struct {
+	ID                    int64                `db:"id" json:"id,omitempty"`
+	OrderID               string               `db:"order_id" json:"-"`
+	ProductID             string               `db:"product_id" json:"productId"`
+	SKU                   string               `db:"sku" json:"sku"`
+	Name                  string               `db:"name" json:"name"`
+	Qty                   int                  `db:"qty" json:"qty"`
+	TierLabel             string               `db:"tier_label" json:"tierLabel"`
+	UnitPriceWithUpgrades int                  `db:"unit_price_with_upgrades" json:"unitPriceWithUpgrades"`
+	UnitPurchasePrice     int                  `db:"unit_purchase_price" json:"unitPurchasePrice"`
+	UnitShippingCost      int                  `db:"unit_shipping_cost" json:"unitShippingCost"`
+	UnitRepairCost        int                  `db:"unit_repair_cost" json:"unitRepairCost"`
+	UnitUpgradesCost      int                  `db:"unit_upgrades_cost" json:"unitUpgradesCost"`
+	UnitCost              int                  `db:"unit_cost" json:"unitCost"`
+	SelectedUpgrades      SelectedUpgradeSlice `db:"selected_upgrades" json:"selectedUpgrades"`
+}
+
+type PreviousOrderMatch struct {
+	Order     OrderSummary `json:"order"`
+	MatchType string       `json:"matchType"`
+}
+
+type OrderSummary struct {
+	ID              string      `json:"id"`
+	CreatedAt       time.Time   `json:"createdAt"`
+	Status          string      `json:"status"`
+	CustomerName    string      `json:"customerName"`
+	CustomerPhone   string      `json:"customerPhone"`
+	DeliveryMethod  string      `json:"deliveryMethod"`
+	DeliveryDetails string      `json:"deliveryDetails"`
+	PaymentMethod   string      `json:"paymentMethod"`
+	TTNAndNote      string      `json:"ttnAndNote"`
+	TotalAmount     int         `json:"totalAmount"`
+	TotalCost       int         `json:"totalCost"`
+	TotalProfit     int         `json:"totalProfit"`
+	Items           []OrderItem `json:"items"`
+}
+
+type Order struct {
+	ID              string               `db:"id" json:"id"`
+	CreatedAt       time.Time            `db:"created_at" json:"createdAt"`
+	Status          string               `db:"status" json:"status"`
+	CustomerName    string               `db:"customer_name" json:"customerName"`
+	CustomerPhone   string               `db:"customer_phone" json:"customerPhone"`
+	DeliveryMethod  string               `db:"delivery_method" json:"deliveryMethod"`
+	DeliveryDetails string               `db:"delivery_details" json:"deliveryDetails"`
+	PaymentMethod   string               `db:"payment_method" json:"paymentMethod"`
+	Comment         string               `db:"comment" json:"comment"`
+	TTNAndNote      string               `db:"ttn_and_note" json:"ttnAndNote"`
+	TotalAmount     int                  `db:"total_amount" json:"totalAmount"`
+	TotalCost       int                  `db:"total_cost" json:"totalCost"`
+	TotalProfit     int                  `db:"total_profit" json:"totalProfit"`
+	Items           []OrderItem          `json:"items"`
+	PreviousOrders  []PreviousOrderMatch `json:"previousOrders,omitempty"`
+}
+
+// PublicOrder is returned on public order submission without internal cost/profit fields.
+type PublicOrderItem struct {
+	ProductID             string               `json:"productId"`
+	SKU                   string               `json:"sku"`
+	Name                  string               `json:"name"`
+	Qty                   int                  `json:"qty"`
+	TierLabel             string               `json:"tierLabel"`
+	UnitPriceWithUpgrades int                  `json:"unitPriceWithUpgrades"`
+	SelectedUpgrades      SelectedUpgradeSlice `json:"selectedUpgrades"`
+}
+
+type PublicOrder struct {
+	ID              string            `json:"id"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	Status          string            `json:"status"`
+	CustomerName    string            `json:"customerName"`
+	CustomerPhone   string            `json:"customerPhone"`
+	DeliveryMethod  string            `json:"deliveryMethod"`
+	DeliveryDetails string            `json:"deliveryDetails"`
+	PaymentMethod   string            `json:"paymentMethod"`
+	Comment         string            `json:"comment"`
+	TotalAmount     int               `json:"totalAmount"`
+	Items           []PublicOrderItem `json:"items"`
+}
+
+type Customer struct {
+	ID                string    `db:"id" json:"id"`
+	FullName          string    `db:"full_name" json:"fullName"`
+	Phone             string    `db:"phone" json:"phone"`
+	PreferredDelivery string    `db:"preferred_delivery" json:"preferredDelivery"`
+	PreferredPayment  string    `db:"preferred_payment" json:"preferredPayment"`
+	Notes             string    `db:"notes" json:"notes"`
+	CreatedAt         time.Time `db:"created_at" json:"createdAt"`
+	UpdatedAt         time.Time `db:"updated_at" json:"updatedAt"`
+}
+
+type CustomerOrderHistory struct {
+	OrderSummary
+	MatchType string `json:"matchType"`
+}
+
+type EnrichedCustomerProfile struct {
+	ID                        string                 `json:"id"`
+	FullName                  string                 `json:"fullName"`
+	Phone                     string                 `json:"phone"`
+	PreferredDelivery         string                 `json:"preferredDelivery"`
+	PreferredPayment          string                 `json:"preferredPayment"`
+	Notes                     string                 `json:"notes"`
+	OrdersCount               int                    `json:"ordersCount"`
+	AllOrdersCount            int                    `json:"allOrdersCount"`
+	TotalLtv                  int                    `json:"totalLtv"`
+	TotalNetProfit            int                    `json:"totalNetProfit"`
+	AvgCheck                  int                    `json:"avgCheck"`
+	LastOrderDate             *time.Time             `json:"lastOrderDate"`
+	OrdersHistory             []CustomerOrderHistory `json:"ordersHistory"`
+	PurchasedItemsSearchIndex string                 `json:"purchasedItemsSearchIndex"`
+}
