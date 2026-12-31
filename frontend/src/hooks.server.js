@@ -3,7 +3,7 @@ import { env } from '$env/dynamic/private';
 /** @type {import('@sveltejs/kit').Handle} */
 export async function handle({ event, resolve }) {
 	if (event.url.pathname.startsWith('/api/')) {
-		const backendBase = (env.BACKEND_URL || 'http://localhost:8080').replace(/\/+$/, '');
+		const backendBase = (env.BACKEND_URL || 'http://localhost:9000').replace(/\/+$/, '');
 		const target = `${backendBase}${event.url.pathname}${event.url.search}`;
 
 		const headers = new Headers(event.request.headers);

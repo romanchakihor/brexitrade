@@ -28,7 +28,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      PORT: "8080"
+      PORT: "9000"
       DATABASE_URL: postgres://${POSTGRES_USER:-brexitrade}:${POSTGRES_PASSWORD:-brexitrade}@postgres:5432/${POSTGRES_DB:-brexitrade}?sslmode=disable
       ADMIN_INITIAL_USERNAME: ${ADMIN_INITIAL_USERNAME:-admin}
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
@@ -36,9 +36,9 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       TZ: Europe/Kyiv
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "${BACKEND_PORT:-9000}:9000"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9000/api/health || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -55,7 +55,7 @@ services:
     environment:
       HOST: "0.0.0.0"
       PORT: "3000"
-      BACKEND_URL: http://backend:8080
+      BACKEND_URL: http://backend:9000
       BODY_SIZE_LIMIT: "50M"
     ports:
       - "${FRONTEND_PORT:-3000}:3000"

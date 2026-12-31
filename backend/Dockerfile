@@ -17,6 +17,6 @@ RUN apk add --no-cache ca-certificates tzdata wget
 WORKDIR /app
 COPY --from=builder /brexitrade-api /app/brexitrade-api
 
-EXPOSE 8080
+EXPOSE 9000
 
 CMD ["/app/brexitrade-api"]

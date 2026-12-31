@@ -59,7 +59,7 @@ jobs:
       - name: Smoke-test PostgreSQL migrations & API endpoints
         working-directory: backend
         env:
-          PORT: "8080"
+          PORT: "9000"
           DATABASE_URL: "postgres://brexitrade:brexitrade_ci_password@127.0.0.1:5432/brexitrade_ci?sslmode=disable"
           ADMIN_INITIAL_USERNAME: "ci_admin"
           ADMIN_INITIAL_PASSWORD: "CI_Strong_Password_2026!"
@@ -70,7 +70,7 @@ jobs:
           trap "kill $API_PID 2>/dev/null || true" EXIT
 
           for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8080/api/health >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:9000/api/health >/dev/null 2>&1; then
               echo "Backend healthcheck passed!"
               break
             fi
@@ -81,8 +81,8 @@ jobs:
             sleep 1
           done
 
-          curl -fsS http://127.0.0.1:8080/api/health | grep -q '"status":"ok"'
-          curl -fsS http://127.0.0.1:8080/api/storefront | grep -q '"products"'
+          curl -fsS http://127.0.0.1:9000/api/health | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:9000/api/storefront | grep -q '"products"'
 
   # ---------------------------------------------------------------------------
   # 2. SvelteKit Frontend: dependency install & SSR/client production bundle
@@ -284,12 +284,16 @@ jobs:
               git checkout -f -B main origin/main
             fi
 
+            if [ -f .env ]; then
+              sed -i -E 's/^[[:space:]]*(BACKEND_PORT|PORT)[[:space:]]*=[[:space:]]*["'\'']?8080["'\'']?[[:space:]]*$/\1=9000/' .env || true
+            fi
+
             $COMPOSE_CMD up -d --build --remove-orphans
             $DOCKER_CMD image prune -f || true
             $COMPOSE_CMD ps
 
             for i in $(seq 1 25); do
-              if $DOCKER_CMD exec brexitrade-backend wget -qO- http://127.0.0.1:8080/api/health 2>/dev/null | grep -q '"ok"'; then
+              if $DOCKER_CMD exec brexitrade-backend wget -qO- http://127.0.0.1:9000/api/health 2>/dev/null | grep -q '"ok"'; then
                 echo "Deployment verified: brexitrade-backend is healthy!"
                 exit 0
               fi

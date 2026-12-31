@@ -16,7 +16,7 @@ ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000
 ENV BODY_SIZE_LIMIT=50M
-ENV BACKEND_URL=http://backend:8080
+ENV BACKEND_URL=http://backend:9000
 
 COPY --from=builder /app/build ./build
 COPY --from=builder /app/node_modules ./node_modules

@@ -36,7 +36,7 @@ func Load() Config {
 	}
 
 	return Config{
-		Port:                 getEnv("PORT", getEnv("BACKEND_PORT", "8080")),
+		Port:                 getEnv("PORT", getEnv("BACKEND_PORT", "9000")),
 		DatabaseURL:          getEnv("DATABASE_URL", "postgres://brexitrade:brexitrade@localhost:5432/brexitrade?sslmode=disable"),
 		AdminInitialUsername: getEnv("ADMIN_INITIAL_USERNAME", "admin"),
 		AdminInitialPassword: initPass,

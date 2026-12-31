@@ -37,7 +37,7 @@ Full-stack B2B/B2C IT equipment & appliances storefront and hidden ERP/CRM admin
    ```
 2. Open:
    - **Storefront & Admin UI**: http://localhost:3000
-   - **Go REST API**: http://localhost:8080/api/health
+   - **Go REST API**: http://localhost:9000/api/health
 
 ## Local Development (Without Docker for App Services)
 
