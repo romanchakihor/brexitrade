@@ -242,6 +242,8 @@ jobs:
               "${SSH_USER}@${SSH_HOST}" \
               "TARGET_DIR=\"$DEPLOY_PATH\" REPO_SLUG=\"$REPO_SLUG\" bash -s" << 'EOF'
             set -euo pipefail
+            export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
+            LAN_IP=""
 
             if docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
               DOCKER_CMD="docker"

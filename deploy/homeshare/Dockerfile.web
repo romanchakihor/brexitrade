@@ -1,7 +1,7 @@
 FROM golang:alpine AS builder
 
 WORKDIR /src
-COPY go.mod main.go ./
+COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /homeshare-web .
 
 FROM alpine:3.20
