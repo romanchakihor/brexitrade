@@ -55,4 +55,4 @@ fi
 printf '%s\n%s\n' "$SMB_PASS" "$SMB_PASS" | smbpasswd -c /etc/samba/smb.conf -a -s "$SMB_USER" >/dev/null
 smbpasswd -c /etc/samba/smb.conf -e "$SMB_USER" >/dev/null
 
-exec smbd --foreground --no-process-group --log-stdout --configfile=/etc/samba/smb.conf
+exec smbd --foreground --no-process-group --debug-stdout --configfile=/etc/samba/smb.conf
