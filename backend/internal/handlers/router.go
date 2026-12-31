@@ -94,6 +94,7 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("POST /api/admin/homeshare/upload/complete", canHomeShare(s.HandleHomeShareUploadComplete))
 	mux.HandleFunc("POST /api/admin/homeshare/upload/abort", canHomeShare(s.HandleHomeShareUploadAbort))
 	mux.HandleFunc("GET /api/admin/homeshare/download", canHomeShare(s.HandleHomeShareDownload))
+	mux.HandleFunc("POST /api/admin/homeshare/zip/prepare", canHomeShare(s.HandleHomeShareZipPrepare))
 	mux.HandleFunc("GET /api/admin/homeshare/zip", canHomeShare(s.HandleHomeShareZip))
 
 	return s.withCORS(withLogging(mux))

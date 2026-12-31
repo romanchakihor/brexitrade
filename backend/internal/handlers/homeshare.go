@@ -51,7 +51,16 @@ type activeChunkUpload struct {
 var (
 	chunkUploadsMu sync.Mutex
 	chunkUploads   = make(map[string]*activeChunkUpload)
+
+	preparedZipsMu sync.Mutex
+	preparedZips   = make(map[string]*preparedZipTicket)
 )
+
+type preparedZipTicket struct {
+	Dir       string
+	Paths     []string
+	CreatedAt time.Time
+}
 
 func formatBytesUA(b int64) string {
 	if b < 1024 {
@@ -180,15 +189,25 @@ func sanitizeHomeShareFileName(name string) string {
 }
 
 func cleanupStaleUploads() {
-	cutoff := time.Now().Add(-24 * time.Hour)
+	now := time.Now()
+	cutoff := now.Add(-24 * time.Hour)
 	chunkUploadsMu.Lock()
-	defer chunkUploadsMu.Unlock()
 	for id, u := range chunkUploads {
 		if u.CreatedAt.Before(cutoff) {
 			_ = os.Remove(u.TempPath)
 			delete(chunkUploads, id)
 		}
 	}
+	chunkUploadsMu.Unlock()
+
+	zipCutoff := now.Add(-15 * time.Minute)
+	preparedZipsMu.Lock()
+	for id, z := range preparedZips {
+		if z.CreatedAt.Before(zipCutoff) {
+			delete(preparedZips, id)
+		}
+	}
+	preparedZipsMu.Unlock()
 }
 
 func (s *Server) HandleHomeShareList(w http.ResponseWriter, r *http.Request) {
@@ -598,22 +617,135 @@ func (s *Server) HandleHomeShareDownload(w http.ResponseWriter, r *http.Request)
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
+// HandleHomeShareZipPrepare creates a short-lived download ticket for downloading an arbitrary selection of files & folders as a single ZIP stream.
+func (s *Server) HandleHomeShareZipPrepare(w http.ResponseWriter, r *http.Request) {
+	cleanupStaleUploads()
+
+	var req struct {
+		Dir   string   `json:"dir"`
+		Paths []string `json:"paths"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "Некоректний список файлів для архівації")
+		return
+	}
+
+	absRoot, _, _, err := s.resolveHomeSharePath(req.Dir)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	validPaths := make([]string, 0, len(req.Paths))
+	for _, p := range req.Paths {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		_, absTarget, relClean, err := s.resolveHomeSharePath(p)
+		if err != nil || absTarget == absRoot {
+			continue
+		}
+		if _, statErr := os.Stat(absTarget); statErr == nil {
+			validPaths = append(validPaths, relClean)
+		}
+	}
+
+	if len(req.Paths) > 0 && len(validPaths) == 0 {
+		writeError(w, http.StatusNotFound, "Жоден із вибраних файлів або папок не знайдено")
+		return
+	}
+
+	var rnd [10]byte
+	_, _ = rand.Read(rnd[:])
+	zipID := hex.EncodeToString(rnd[:])
+
+	preparedZipsMu.Lock()
+	preparedZips[zipID] = &preparedZipTicket{
+		Dir:       req.Dir,
+		Paths:     validPaths,
+		CreatedAt: time.Now(),
+	}
+	preparedZipsMu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"zipId": zipID,
+		"count": len(validPaths),
+	})
+}
+
 func (s *Server) HandleHomeShareZip(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{})
 	_ = rc.SetWriteDeadline(time.Time{})
 
 	dirParam := r.URL.Query().Get("dir")
-	_, absDir, relDir, err := s.resolveHomeSharePath(dirParam)
+	selectedPaths := r.URL.Query()["path"]
+
+	if zipID := strings.TrimSpace(r.URL.Query().Get("id")); zipID != "" {
+		preparedZipsMu.Lock()
+		ticket, ok := preparedZips[zipID]
+		preparedZipsMu.Unlock()
+		if !ok {
+			http.Error(w, "Посилання на ZIP-архів застаріло, спробуйте ще раз", http.StatusNotFound)
+			return
+		}
+		dirParam = ticket.Dir
+		selectedPaths = ticket.Paths
+	}
+
+	absRoot, absDir, relDir, err := s.resolveHomeSharePath(dirParam)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
+	type zipTarget struct {
+		absPath string
+		info    os.FileInfo
+	}
+	var targets []zipTarget
+	for _, rawP := range selectedPaths {
+		rawP = strings.TrimSpace(rawP)
+		if rawP == "" {
+			continue
+		}
+		_, absT, _, err := s.resolveHomeSharePath(rawP)
+		if err != nil || absT == absRoot {
+			continue
+		}
+		if st, statErr := os.Stat(absT); statErr == nil {
+			targets = append(targets, zipTarget{absPath: absT, info: st})
+		}
+	}
+	if len(selectedPaths) > 0 && len(targets) == 0 {
+		http.Error(w, "Вибрані елементи не знайдено", http.StatusNotFound)
+		return
+	}
+
 	zipName := "Domashnya_Papka.zip"
-	if relDir != "" {
+	if len(targets) == 1 {
+		base := targets[0].info.Name()
+		if targets[0].info.IsDir() {
+			zipName = base + ".zip"
+		} else {
+			ext := filepath.Ext(base)
+			stem := strings.TrimSuffix(base, ext)
+			if stem == "" {
+				stem = base
+			}
+			zipName = stem + ".zip"
+		}
+	} else if len(targets) > 1 {
+		if relDir != "" {
+			zipName = filepath.Base(absDir) + "_vybrane.zip"
+		} else {
+			zipName = "Domashnya_Papka_vybrane.zip"
+		}
+	} else if relDir != "" {
 		zipName = filepath.Base(absDir) + ".zip"
 	}
+
 	w.Header().Set("Cache-Control", "private, no-store, no-transform")
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, strings.ReplaceAll(zipName, `"`, ""), url.PathEscape(zipName)))
@@ -621,33 +753,88 @@ func (s *Server) HandleHomeShareZip(w http.ResponseWriter, r *http.Request) {
 	zw := zip.NewWriter(w)
 	defer func() { _ = zw.Close() }()
 
-	_ = filepath.Walk(absDir, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil || info.IsDir() {
-			return nil
-		}
+	seen := make(map[string]bool)
+	addEntry := func(absFile string, info os.FileInfo, baseDir string) {
 		if strings.HasPrefix(info.Name(), ".") {
-			return nil
+			return
 		}
-		rel, err := filepath.Rel(absDir, path)
-		if err != nil {
-			return nil
+		rel, err := filepath.Rel(baseDir, absFile)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			rel = info.Name()
 		}
+		relSlash := strings.Trim(filepath.ToSlash(rel), "/")
+		if relSlash == "" {
+			return
+		}
+		if info.IsDir() {
+			dirKey := relSlash + "/"
+			if seen[dirKey] {
+				return
+			}
+			seen[dirKey] = true
+			hdr, err := zip.FileInfoHeader(info)
+			if err != nil {
+				return
+			}
+			hdr.Name = dirKey
+			_, _ = zw.CreateHeader(hdr)
+			return
+		}
+		if seen[relSlash] {
+			return
+		}
+		seen[relSlash] = true
 		hdr, err := zip.FileInfoHeader(info)
 		if err != nil {
-			return nil
+			return
 		}
-		hdr.Name = filepath.ToSlash(rel)
+		hdr.Name = relSlash
 		hdr.Method = zip.Store // Store without re-compressing huge video/archive files for instant streaming speed
 		writer, err := zw.CreateHeader(hdr)
 		if err != nil {
-			return nil
+			return
 		}
-		f, err := os.Open(path)
+		f, err := os.Open(absFile)
 		if err != nil {
-			return nil
+			return
 		}
 		_, _ = io.Copy(writer, f)
 		_ = f.Close()
-		return nil
-	})
+	}
+
+	walkTree := func(rootToWalk string, baseForRel string) {
+		_ = filepath.Walk(rootToWalk, func(path string, info os.FileInfo, walkErr error) error {
+			if walkErr != nil {
+				return nil
+			}
+			if path != rootToWalk && strings.HasPrefix(info.Name(), ".") {
+				if info.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if path == baseForRel {
+				return nil
+			}
+			addEntry(path, info, baseForRel)
+			return nil
+		})
+	}
+
+	if len(targets) > 0 {
+		for _, t := range targets {
+			baseForRel := absDir
+			if relCheck, err := filepath.Rel(absDir, t.absPath); err != nil || strings.HasPrefix(relCheck, "..") {
+				baseForRel = filepath.Dir(t.absPath)
+			}
+			if t.info.IsDir() {
+				walkTree(t.absPath, baseForRel)
+			} else {
+				addEntry(t.absPath, t.info, baseForRel)
+			}
+		}
+		return
+	}
+
+	walkTree(absDir, absDir)
 }

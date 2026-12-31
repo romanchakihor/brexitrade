@@ -14,6 +14,8 @@
 	let search = $state('');
 	let dragActive = $state(false);
 	let showSmbHelp = $state(false);
+	let selectedPaths = $state([]);
+	let zipPreparing = $state(false);
 
 	// Upload state
 	let fileInputEl = $state(null);
@@ -97,6 +99,45 @@
 		return items.filter((it) => it.name.toLowerCase().includes(q));
 	});
 
+	let allVisibleSelected = $derived(
+		filteredItems.length > 0 && filteredItems.every((it) => selectedPaths.includes(it.relPath))
+	);
+
+	function toggleSelectItem(relPath) {
+		if (selectedPaths.includes(relPath)) {
+			selectedPaths = selectedPaths.filter((p) => p !== relPath);
+		} else {
+			selectedPaths = [...selectedPaths, relPath];
+		}
+	}
+
+	function toggleSelectAllVisible() {
+		if (allVisibleSelected) {
+			const visibleSet = new Set(filteredItems.map((it) => it.relPath));
+			selectedPaths = selectedPaths.filter((p) => !visibleSet.has(p));
+		} else {
+			const merged = new Set([...selectedPaths, ...filteredItems.map((it) => it.relPath)]);
+			selectedPaths = Array.from(merged);
+		}
+	}
+
+	async function handleDownloadZip() {
+		if (zipPreparing) return;
+		if (selectedPaths.length === 0) {
+			window.location.href = api.getHomeShareZipUrl(currentDir);
+			return;
+		}
+		zipPreparing = true;
+		try {
+			const res = await api.homeSharePrepareZip(currentDir, selectedPaths);
+			window.location.href = api.getHomeShareZipUrl('', [], res.zipId);
+		} catch (err) {
+			showToast(err.message || 'Не вдалося підготувати ZIP-архів', 'error');
+		} finally {
+			zipPreparing = false;
+		}
+	}
+
 	let uploadPct = $derived(
 		uploadBytesTotal > 0 ? Math.min(100, Math.round((uploadBytesDone / uploadBytesTotal) * 100)) : 0
 	);
@@ -105,8 +146,16 @@
 		loading = true;
 		try {
 			const data = await api.homeShareList(dir);
-			currentDir = data.currentDir || '';
-			items = data.items || [];
+			const nextDir = data.currentDir || '';
+			const nextItems = data.items || [];
+			if (nextDir !== currentDir) {
+				selectedPaths = [];
+			} else {
+				const validSet = new Set(nextItems.map((it) => it.relPath));
+				selectedPaths = selectedPaths.filter((p) => validSet.has(p));
+			}
+			currentDir = nextDir;
+			items = nextItems;
 			disk = data.disk || null;
 			smb = data.smb || null;
 		} catch (err) {
@@ -358,13 +407,32 @@
 					Нова папка
 				</button>
 
-				<a
-					href={api.getHomeShareZipUrl(currentDir)}
-					class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold transition"
+				<button
+					type="button"
+					disabled={zipPreparing || (selectedPaths.length === 0 && items.length === 0)}
+					onclick={handleDownloadZip}
+					class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold transition disabled:opacity-50 {selectedPaths.length > 0
+						? 'bg-blue-600 hover:bg-blue-500 border-blue-600 text-white shadow-md shadow-blue-600/20'
+						: 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'}"
 				>
-					<Icon name="download" class="w-4 h-4 text-blue-600" />
-					Скачати папку ZIP
-				</a>
+					<Icon name="download" class="w-4 h-4 {selectedPaths.length > 0 ? 'text-white' : 'text-blue-600'}" />
+					{#if selectedPaths.length > 0}
+						Скачати вибране ZIP ({selectedPaths.length})
+					{:else}
+						Скачати всю папку ZIP
+					{/if}
+				</button>
+
+				{#if selectedPaths.length > 0}
+					<button
+						type="button"
+						onclick={() => (selectedPaths = [])}
+						class="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition"
+						title="Зняти позначки з усіх вибраних елементів"
+					>
+						✕ Скинути вибір
+					</button>
+				{/if}
 			</div>
 
 			<div class="flex items-center gap-2">
@@ -592,35 +660,83 @@
 						</p>
 					</div>
 				{:else}
-					{#each filteredItems as it (it.relPath)}
-						<div
-							class="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/90 transition"
-						>
-							<!-- svelte-ignore a11y_click_events_have_key_events -->
-							<!-- svelte-ignore a11y_no_static_element_interactions -->
-							<div
-								onclick={() => handleRowClick(it)}
-								class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group"
-							>
-								<div
-									class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 {it.isDir
-										? 'bg-amber-100/80'
-										: isVideoExt(it.ext)
-											? 'bg-purple-100/80'
-											: isImageExt(it.ext)
-												? 'bg-emerald-100/80'
-												: 'bg-slate-100'}"
+					<div class="px-4 sm:px-5 py-2.5 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+						<label class="inline-flex items-center gap-2.5 cursor-pointer select-none font-bold text-slate-700 hover:text-slate-950">
+							<input
+								type="checkbox"
+								checked={allVisibleSelected}
+								onchange={toggleSelectAllVisible}
+								class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
+							/>
+							<span>
+								{allVisibleSelected ? 'Зняти вибір з усіх' : 'Вибрати всі файли та папки'} ({filteredItems.length})
+							</span>
+						</label>
+
+						{#if selectedPaths.length > 0}
+							<div class="flex items-center gap-2">
+								<span class="text-blue-700 font-extrabold">Вибрано: {selectedPaths.length}</span>
+								<button
+									type="button"
+									onclick={handleDownloadZip}
+									class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-extrabold transition"
 								>
-									{getFileEmoji(it)}
-								</div>
-								<div class="min-w-0 flex-1">
+									📦 Скачати вибране ZIP
+								</button>
+							</div>
+						{:else}
+							<span class="text-[11px] text-slate-500">
+								Позначте потрібні файли чи папки галочками, щоб скачати їх одним ZIP-архівом
+							</span>
+						{/if}
+					</div>
+
+					{#each filteredItems as it (it.relPath)}
+						{@const isSelected = selectedPaths.includes(it.relPath)}
+						<div
+							class="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 transition {isSelected
+								? 'bg-blue-50/70 hover:bg-blue-50'
+								: 'hover:bg-slate-50/90'}"
+						>
+							<div class="flex items-center gap-3 min-w-0 flex-1">
+								<label
+									class="flex items-center justify-center p-1 -m-1 cursor-pointer shrink-0"
+									title="Позначити для скачування у ZIP"
+								>
+									<input
+										type="checkbox"
+										checked={isSelected}
+										onchange={() => toggleSelectItem(it.relPath)}
+										class="w-4 h-4 sm:w-[18px] sm:h-[18px] rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
+									/>
+								</label>
+
+								<!-- svelte-ignore a11y_click_events_have_key_events -->
+								<!-- svelte-ignore a11y_no_static_element_interactions -->
+								<div
+									onclick={() => handleRowClick(it)}
+									class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group"
+								>
 									<div
-										class="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-emerald-700 break-words leading-snug"
+										class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 {it.isDir
+											? 'bg-amber-100/80'
+											: isVideoExt(it.ext)
+												? 'bg-purple-100/80'
+												: isImageExt(it.ext)
+													? 'bg-emerald-100/80'
+													: 'bg-slate-100'}"
 									>
-										{it.name}
+										{getFileEmoji(it)}
 									</div>
-									<div class="text-[11px] text-slate-500 mt-0.5">
-										{it.sizeHuman} • {it.modTimeStr}
+									<div class="min-w-0 flex-1">
+										<div
+											class="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-emerald-700 break-words leading-snug"
+										>
+											{it.name}
+										</div>
+										<div class="text-[11px] text-slate-500 mt-0.5">
+											{it.sizeHuman} • {it.modTimeStr}
+										</div>
 									</div>
 								</div>
 							</div>
@@ -637,7 +753,15 @@
 									</button>
 								{/if}
 
-								{#if !it.isDir}
+								{#if it.isDir}
+									<a
+										href={api.getHomeShareZipUrl(currentDir, [it.relPath])}
+										class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-800 hover:text-white border border-blue-200 text-[11px] font-extrabold transition"
+										title="Скачати цю папку одним ZIP-архівом"
+									>
+										📦 <span class="hidden sm:inline">ZIP</span>
+									</a>
+								{:else}
 									<a
 										href={api.getHomeShareDownloadUrl(it.relPath, false)}
 										class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-[11px] font-bold transition"

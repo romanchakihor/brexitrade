@@ -1,10 +1,13 @@
 package handlers
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"brexitrade/backend/internal/config"
@@ -104,5 +107,43 @@ func TestHomeShareChunkedUploadAndRangeStreaming(t *testing.T) {
 	}
 	if got := dlRec.Body.String(); got != string(movieData[10:26]) {
 		t.Fatalf("range mismatch: expected %q, got %q", string(movieData[10:26]), got)
+	}
+
+	// 7. Test selective ZIP download (only selected file + selected folder, excluding unselected file)
+	_ = os.WriteFile(filepath.Join(tmpDir, "keep_me.txt"), []byte("selected-file"), 0666)
+	_ = os.WriteFile(filepath.Join(tmpDir, "skip_me.txt"), []byte("unselected-file"), 0666)
+
+	prepBody, _ := json.Marshal(map[string]any{
+		"dir":   "",
+		"paths": []string{"keep_me.txt", "Фільми"},
+	})
+	prepRec := httptest.NewRecorder()
+	srv.HandleHomeShareZipPrepare(prepRec, httptest.NewRequest(http.MethodPost, "/api/admin/homeshare/zip/prepare", bytes.NewReader(prepBody)))
+	if prepRec.Code != http.StatusOK {
+		t.Fatalf("zip prepare failed: %d %s", prepRec.Code, prepRec.Body.String())
+	}
+	var prepResp struct {
+		ZipID string `json:"zipId"`
+	}
+	_ = json.Unmarshal(prepRec.Body.Bytes(), &prepResp)
+
+	zipRec := httptest.NewRecorder()
+	srv.HandleHomeShareZip(zipRec, httptest.NewRequest(http.MethodGet, "/api/admin/homeshare/zip?id="+prepResp.ZipID, nil))
+	if zipRec.Code != http.StatusOK {
+		t.Fatalf("selective zip failed: %d", zipRec.Code)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipRec.Body.Bytes()), int64(zipRec.Body.Len()))
+	if err != nil {
+		t.Fatalf("read zip failed: %v", err)
+	}
+	entries := make(map[string]bool)
+	for _, zf := range zr.File {
+		entries[zf.Name] = true
+	}
+	if !entries["keep_me.txt"] || !entries["Фільми/avatar_4k.mp4"] {
+		t.Fatalf("expected keep_me.txt and Фільми/avatar_4k.mp4 in zip, got %v", entries)
+	}
+	if entries["skip_me.txt"] {
+		t.Fatalf("did not expect unselected skip_me.txt in zip, got %v", entries)
 	}
 }

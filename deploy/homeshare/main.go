@@ -114,6 +114,7 @@ func main() {
 	mux.HandleFunc("POST /api/delete", srv.requireLANOnly(srv.handleDelete))
 	mux.HandleFunc("GET /api/download", srv.requireLANOnly(srv.handleDownload))
 	mux.HandleFunc("GET /api/zip", srv.requireLANOnly(srv.handleZip))
+	mux.HandleFunc("POST /api/zip", srv.requireLANOnly(srv.handleZip))
 	mux.HandleFunc("GET /", srv.requireLANOnly(srv.handleUI))
 
 	httpSrv := &http.Server{
@@ -525,50 +526,158 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleZip(w http.ResponseWriter, r *http.Request) {
 	dirParam := r.URL.Query().Get("dir")
+	selectedPaths := r.URL.Query()["path"]
+	if r.Method == http.MethodPost {
+		_ = r.ParseForm()
+		if len(r.Form["dir"]) > 0 && dirParam == "" {
+			dirParam = r.FormValue("dir")
+		}
+		if len(r.Form["path"]) > 0 {
+			selectedPaths = append(selectedPaths, r.Form["path"]...)
+		}
+	}
+
 	absDir, relDir, err := s.resolveSafePath(dirParam)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	zipName := "HomeShare.zip"
-	if relDir != "" {
+
+	type zipTarget struct {
+		absPath string
+		info    os.FileInfo
+	}
+	var targets []zipTarget
+	for _, rawP := range selectedPaths {
+		rawP = strings.TrimSpace(rawP)
+		if rawP == "" {
+			continue
+		}
+		absT, _, err := s.resolveSafePath(rawP)
+		if err != nil || absT == s.RootDir {
+			continue
+		}
+		if st, statErr := os.Stat(absT); statErr == nil {
+			targets = append(targets, zipTarget{absPath: absT, info: st})
+		}
+	}
+	if len(selectedPaths) > 0 && len(targets) == 0 {
+		http.Error(w, "Вибрані елементи не знайдено", http.StatusNotFound)
+		return
+	}
+
+	zipName := "Domashnya_Papka.zip"
+	if len(targets) == 1 {
+		base := targets[0].info.Name()
+		if targets[0].info.IsDir() {
+			zipName = base + ".zip"
+		} else {
+			stem := strings.TrimSuffix(base, filepath.Ext(base))
+			if stem == "" {
+				stem = base
+			}
+			zipName = stem + ".zip"
+		}
+	} else if len(targets) > 1 {
+		if relDir != "" {
+			zipName = filepath.Base(absDir) + "_vybrane.zip"
+		} else {
+			zipName = "Domashnya_Papka_vybrane.zip"
+		}
+	} else if relDir != "" {
 		zipName = filepath.Base(absDir) + ".zip"
 	}
+
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, strings.ReplaceAll(zipName, `"`, "")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, strings.ReplaceAll(zipName, `"`, ""), url.PathEscape(zipName)))
 
 	zw := zip.NewWriter(w)
 	defer func() { _ = zw.Close() }()
 
-	_ = filepath.Walk(absDir, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil || info.IsDir() {
-			return nil
-		}
+	seen := make(map[string]bool)
+	addEntry := func(absFile string, info os.FileInfo, baseDir string) {
 		if strings.HasPrefix(info.Name(), ".") {
-			return nil
+			return
 		}
-		rel, err := filepath.Rel(absDir, path)
-		if err != nil {
-			return nil
+		rel, err := filepath.Rel(baseDir, absFile)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			rel = info.Name()
 		}
+		relSlash := strings.Trim(filepath.ToSlash(rel), "/")
+		if relSlash == "" {
+			return
+		}
+		if info.IsDir() {
+			dirKey := relSlash + "/"
+			if seen[dirKey] {
+				return
+			}
+			seen[dirKey] = true
+			hdr, err := zip.FileInfoHeader(info)
+			if err != nil {
+				return
+			}
+			hdr.Name = dirKey
+			_, _ = zw.CreateHeader(hdr)
+			return
+		}
+		if seen[relSlash] {
+			return
+		}
+		seen[relSlash] = true
 		hdr, err := zip.FileInfoHeader(info)
 		if err != nil {
-			return nil
+			return
 		}
-		hdr.Name = filepath.ToSlash(rel)
-		hdr.Method = zip.Deflate
+		hdr.Name = relSlash
+		hdr.Method = zip.Store
 		writer, err := zw.CreateHeader(hdr)
 		if err != nil {
-			return nil
+			return
 		}
-		f, err := os.Open(path)
+		f, err := os.Open(absFile)
 		if err != nil {
-			return nil
+			return
 		}
 		_, _ = io.Copy(writer, f)
 		_ = f.Close()
-		return nil
-	})
+	}
+
+	walkTree := func(rootToWalk string, baseForRel string) {
+		_ = filepath.Walk(rootToWalk, func(path string, info os.FileInfo, walkErr error) error {
+			if walkErr != nil {
+				return nil
+			}
+			if path != rootToWalk && strings.HasPrefix(info.Name(), ".") {
+				if info.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if path == baseForRel {
+				return nil
+			}
+			addEntry(path, info, baseForRel)
+			return nil
+		})
+	}
+
+	if len(targets) > 0 {
+		for _, t := range targets {
+			baseForRel := absDir
+			if relCheck, err := filepath.Rel(absDir, t.absPath); err != nil || strings.HasPrefix(relCheck, "..") {
+				baseForRel = filepath.Dir(t.absPath)
+			}
+			if t.info.IsDir() {
+				walkTree(t.absPath, baseForRel)
+			} else {
+				addEntry(t.absPath, t.info, baseForRel)
+			}
+		}
+		return
+	}
+
+	walkTree(absDir, absDir)
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
@@ -666,7 +775,8 @@ var uiTmpl = template.Must(template.New("ui").Parse(`<!DOCTYPE html>
         <div class="btn-group">
           <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📤 Завантажити файли / фото</button>
           <button class="btn btn-dark" onclick="createFolder()">📁 Нова папка</button>
-          <a class="btn btn-light" id="zipBtn" href="/api/zip">📦 Скачати ZIP</a>
+          <button class="btn btn-light" id="zipBtn" onclick="downloadZip()">📦 Скачати всю папку ZIP</button>
+          <button class="btn btn-light" id="clearSelBtn" style="display:none" onclick="clearSelection()">✕ Скинути вибір</button>
         </div>
         <button class="btn btn-light" onclick="toggleConnectHelp()">📱 Як підключити диск на ПК / Телефоні</button>
       </div>
@@ -706,7 +816,10 @@ var uiTmpl = template.Must(template.New("ui").Parse(`<!DOCTYPE html>
     <section class="card">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:10px; border-bottom:1px solid #e2e8f0; margin-bottom:6px;">
         <div class="crumbs" id="breadcrumbs"></div>
-        <button class="crumb-btn" onclick="loadDir(currentDir)">↻ Оновити</button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button class="crumb-btn" id="selectAllBtn" onclick="toggleSelectAll()">☑️ Вибрати всі</button>
+          <button class="crumb-btn" onclick="loadDir(currentDir)">↻ Оновити</button>
+        </div>
       </div>
       <div id="fileList" class="list"></div>
     </section>
@@ -716,6 +829,74 @@ var uiTmpl = template.Must(template.New("ui").Parse(`<!DOCTYPE html>
 
 <script>
 let currentDir = '';
+let currentItems = [];
+let selectedPaths = new Set();
+
+function updateZipButtonState() {
+  const btn = document.getElementById('zipBtn');
+  const clr = document.getElementById('clearSelBtn');
+  const selAll = document.getElementById('selectAllBtn');
+  if (selectedPaths.size > 0) {
+    btn.textContent = '📦 Скачати вибране ZIP (' + selectedPaths.size + ')';
+    btn.style.background = '#2563eb';
+    btn.style.color = '#fff';
+    btn.style.borderColor = '#2563eb';
+    clr.style.display = 'inline-flex';
+  } else {
+    btn.textContent = '📦 Скачати всю папку ZIP';
+    btn.style.background = '';
+    btn.style.color = '';
+    btn.style.borderColor = '';
+    clr.style.display = 'none';
+  }
+  if (selAll) {
+    const allChecked = currentItems.length > 0 && currentItems.every((it) => selectedPaths.has(it.relPath));
+    selAll.textContent = allChecked ? '☑️ Зняти всі' : '☑️ Вибрати всі';
+  }
+}
+
+function clearSelection() {
+  selectedPaths.clear();
+  renderItems(currentItems);
+  updateZipButtonState();
+}
+
+function toggleSelectAll() {
+  const allChecked = currentItems.length > 0 && currentItems.every((it) => selectedPaths.has(it.relPath));
+  if (allChecked) {
+    selectedPaths.clear();
+  } else {
+    currentItems.forEach((it) => selectedPaths.add(it.relPath));
+  }
+  renderItems(currentItems);
+  updateZipButtonState();
+}
+
+function downloadZip() {
+  if (selectedPaths.size === 0) {
+    window.location.href = '/api/zip?dir=' + encodeURIComponent(currentDir);
+    return;
+  }
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = '/api/zip';
+  form.style.display = 'none';
+  const dirIn = document.createElement('input');
+  dirIn.type = 'hidden';
+  dirIn.name = 'dir';
+  dirIn.value = currentDir;
+  form.appendChild(dirIn);
+  selectedPaths.forEach((p) => {
+    const inp = document.createElement('input');
+    inp.type = 'hidden';
+    inp.name = 'path';
+    inp.value = p;
+    form.appendChild(inp);
+  });
+  document.body.appendChild(form);
+  form.submit();
+  document.body.removeChild(form);
+}
 
 function showToast(msg) {
   const t = document.getElementById('toast');
@@ -752,8 +933,15 @@ async function loadDir(dir = '') {
     const res = await fetch('/api/list?dir=' + encodeURIComponent(dir));
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Помилка читання папки');
-    currentDir = data.currentDir || '';
-    document.getElementById('zipBtn').href = '/api/zip?dir=' + encodeURIComponent(currentDir);
+    const nextDir = data.currentDir || '';
+    if (nextDir !== currentDir) {
+      selectedPaths.clear();
+    }
+    currentDir = nextDir;
+    currentItems = data.items || [];
+    const validSet = new Set(currentItems.map((it) => it.relPath));
+    Array.from(selectedPaths).forEach((p) => { if (!validSet.has(p)) selectedPaths.delete(p); });
+    updateZipButtonState();
 
     if (data.disk && data.disk.totalHuman) {
       document.getElementById('diskInfo').innerHTML = 'Вільно: <strong>' + data.disk.freeHuman + '</strong> із ' + data.disk.totalHuman;
@@ -832,6 +1020,26 @@ function renderItems(items) {
   items.forEach((it) => {
     const row = document.createElement('div');
     row.className = 'row';
+    if (selectedPaths.has(it.relPath)) {
+      row.style.background = '#eff6ff';
+      row.style.borderRadius = '12px';
+    }
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = selectedPaths.has(it.relPath);
+    cb.style.width = '18px';
+    cb.style.height = '18px';
+    cb.style.cursor = 'pointer';
+    cb.style.accentColor = '#2563eb';
+    cb.style.flexShrink = '0';
+    cb.onchange = () => {
+      if (cb.checked) selectedPaths.add(it.relPath);
+      else selectedPaths.delete(it.relPath);
+      updateZipButtonState();
+      row.style.background = cb.checked ? '#eff6ff' : '';
+      row.style.borderRadius = cb.checked ? '12px' : '';
+    };
 
     const main = document.createElement('div');
     main.className = 'item-main';
@@ -865,7 +1073,14 @@ function renderItems(items) {
     const acts = document.createElement('div');
     acts.className = 'row-actions';
 
-    if (!it.isDir) {
+    if (it.isDir) {
+      const zp = document.createElement('a');
+      zp.className = 'icon-btn';
+      zp.href = '/api/zip?dir=' + encodeURIComponent(currentDir) + '&path=' + encodeURIComponent(it.relPath);
+      zp.textContent = '📦 ZIP';
+      zp.title = 'Скачати цю папку у ZIP';
+      acts.appendChild(zp);
+    } else {
       const dl = document.createElement('a');
       dl.className = 'icon-btn';
       dl.href = '/api/download?path=' + encodeURIComponent(it.relPath);
@@ -888,6 +1103,7 @@ function renderItems(items) {
     del.onclick = () => deleteItem(it);
     acts.appendChild(del);
 
+    row.appendChild(cb);
     row.appendChild(main);
     row.appendChild(acts);
     box.appendChild(row);

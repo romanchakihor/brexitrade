@@ -281,6 +281,11 @@ export const api = {
 			method: 'POST',
 			body: JSON.stringify({ uploadId })
 		}),
+	homeSharePrepareZip: (dir = '', paths = []) =>
+		apiFetch('/api/admin/homeshare/zip/prepare', {
+			method: 'POST',
+			body: JSON.stringify({ dir, paths })
+		}),
 	getHomeShareDownloadUrl: (path, inline = false) => {
 		const params = new URLSearchParams({ path });
 		if (inline) params.set('inline', '1');
@@ -288,8 +293,16 @@ export const api = {
 		if (tok) params.set('token', tok);
 		return `/api/admin/homeshare/download?${params.toString()}`;
 	},
-	getHomeShareZipUrl: (dir = '') => {
-		const params = new URLSearchParams({ dir });
+	getHomeShareZipUrl: (dir = '', paths = [], zipId = '') => {
+		const params = new URLSearchParams();
+		if (zipId) {
+			params.set('id', zipId);
+		} else {
+			if (dir) params.set('dir', dir);
+			for (const p of paths || []) {
+				if (p) params.append('path', p);
+			}
+		}
 		const tok = getAdminToken();
 		if (tok) params.set('token', tok);
 		return `/api/admin/homeshare/zip?${params.toString()}`;
