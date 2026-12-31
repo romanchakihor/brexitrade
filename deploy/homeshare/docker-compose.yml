@@ -34,5 +34,12 @@ services:
       TZ: Europe/Kyiv
     ports:
       - "${HOMESHARE_BIND_IP:-0.0.0.0}:445:445"
+      - "${HOMESHARE_BIND_IP:-0.0.0.0}:4445:445"
     volumes:
       - "${HOMESHARE_DIR:-./shared_files}:/share:z"
+    healthcheck:
+      test: ["CMD-SHELL", "smbclient -L //127.0.0.1 -U $${SMB_USER:-home}%$${SMB_PASS:-home} -m SMB3 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s

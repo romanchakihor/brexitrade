@@ -411,8 +411,27 @@ jobs:
             fi
 
             if [ "$SAMBA_CONFLICT" -eq 0 ]; then
-              $COMPOSE_CMD -p homeshare --env-file deploy/homeshare/.env -f deploy/homeshare/docker-compose.yml up -d --build --remove-orphans || \
+              if ! $COMPOSE_CMD -p homeshare --env-file deploy/homeshare/.env -f deploy/homeshare/docker-compose.yml up -d --build --remove-orphans; then
+                echo "=== WARNING: Full homeshare compose up failed; dumping homeshare-samba logs ==="
+                $DOCKER_CMD logs --tail=80 homeshare-samba || true
                 $COMPOSE_CMD -p homeshare --env-file deploy/homeshare/.env -f deploy/homeshare/docker-compose.yml up -d --build homeshare-web
+              else
+                SAMBA_OK=0
+                for i in $(seq 1 15); do
+                  if $DOCKER_CMD exec homeshare-samba smbclient -L //127.0.0.1 -U home%home -m SMB3 >/dev/null 2>&1; then
+                    SAMBA_OK=1
+                    echo "Samba SMB3 server verified healthy inside container!"
+                    break
+                  fi
+                  sleep 1
+                done
+                if [ "$SAMBA_OK" -eq 0 ]; then
+                  echo "=== ERROR: homeshare-samba failed SMB3 self-check ==="
+                  $DOCKER_CMD ps -a --filter name=homeshare || true
+                  $DOCKER_CMD logs --tail=80 homeshare-samba || true
+                  exit 1
+                fi
+              fi
             else
               echo "Port 445 is already used on Fedora host; starting HomeShare Web UI (:8088) on $HOMESHARE_DIR"
               $COMPOSE_CMD -p homeshare --env-file deploy/homeshare/.env -f deploy/homeshare/docker-compose.yml up -d --build homeshare-web

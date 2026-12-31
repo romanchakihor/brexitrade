@@ -473,9 +473,25 @@
 			</div>
 		{/if}
 
-		<!-- Довідка підключення по SMB в локальній мережі -->
+		<!-- Довідка підключення по SMB та Wi-Fi в локальній мережі -->
 		{#if showSmbHelp && smb?.lanIp}
-			<div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 grid sm:grid-cols-2 gap-3 text-xs">
+			<div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 grid sm:grid-cols-3 gap-3 text-xs">
+				<div class="space-y-1">
+					<div class="font-extrabold text-slate-900">⚡ Прямий вхід у браузері (вдома у Wi-Fi):</div>
+					{#if smb.lanWebUrl}
+						<a
+							href={smb.lanWebUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold transition shadow-sm"
+						>
+							🌐 Відкрити {smb.lanWebUrl}
+						</a>
+					{/if}
+					<div class="text-[11px] text-slate-500">
+						Миттєва передача файлів напряму через домашній роутер без лімітів інтернету
+					</div>
+				</div>
 				<div class="space-y-1">
 					<div class="font-extrabold text-slate-900">💻 Провідник Windows (вдома у Wi-Fi):</div>
 					<code class="inline-block px-2.5 py-1 rounded-lg bg-slate-900 text-cyan-300 font-mono font-bold select-all">
@@ -491,7 +507,7 @@
 						{smb.smbUnix}
 					</code>
 					<div class="text-[11px] text-slate-500">
-						Вхід як <strong>Гість</strong> або <strong>{smb.smbUser}</strong> / <strong>{smb.smbPass}</strong>
+						Логін: <strong>{smb.smbUser}</strong> • Пароль: <strong>{smb.smbPass}</strong>
 					</div>
 				</div>
 			</div>

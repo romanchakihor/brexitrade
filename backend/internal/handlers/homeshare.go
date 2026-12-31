@@ -197,8 +197,13 @@ func (s *Server) HandleHomeShareList(w http.ResponseWriter, r *http.Request) {
 		"lanIp": s.Cfg.HomeShareLanIP,
 	}
 	if s.Cfg.HomeShareLanIP != "" {
+		webPort := strings.TrimSpace(s.Cfg.HomeShareWebPort)
+		if webPort == "" {
+			webPort = "8088"
+		}
 		smbInfo["smbWin"] = fmt.Sprintf(`\\%s\HomeShare`, s.Cfg.HomeShareLanIP)
 		smbInfo["smbUnix"] = fmt.Sprintf("smb://%s/HomeShare", s.Cfg.HomeShareLanIP)
+		smbInfo["lanWebUrl"] = fmt.Sprintf("http://%s:%s", s.Cfg.HomeShareLanIP, webPort)
 		smbInfo["smbUser"] = "home"
 		smbInfo["smbPass"] = "home"
 	}
