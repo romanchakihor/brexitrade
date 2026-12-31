@@ -313,9 +313,9 @@
 		</div>
 
 		{#if disk && disk.totalHuman}
-			<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-sm min-w-[230px]">
-				<div class="flex items-center justify-between text-xs">
-					<span class="font-bold text-slate-600">Диск сервера:</span>
+			<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-sm min-w-[245px]">
+				<div class="flex items-center justify-between gap-2.5 text-xs">
+					<span class="font-bold text-slate-600">Об'єм папки:</span>
 					<span class="font-extrabold text-emerald-700"
 						>Вільно {disk.freeHuman} із {disk.totalHuman}</span
 					>

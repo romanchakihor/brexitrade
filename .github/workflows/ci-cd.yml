@@ -331,13 +331,30 @@ jobs:
               echo "HOMESHARE_WEB_PORT=8088" >> .env
             fi
 
-            HOMESHARE_DIR="$HOME/HomeShare"
-            mkdir -p "$HOMESHARE_DIR"
-            chmod 0777 "$HOMESHARE_DIR"
+            LEGACY_HOMESHARE="$HOME/HomeShare"
+            mkdir -p "$LEGACY_HOMESHARE"
+            chmod 0777 "$LEGACY_HOMESHARE" 2>/dev/null || true
+
+            if [ -d /mnt/storage ] && grep -qs ' /mnt/storage ' /proc/mounts; then
+              HOMESHARE_DIR="/mnt/storage/HomeShare"
+              $DOCKER_CMD run --rm \
+                -v "${HOMESHARE_DIR}:/homeshare:z" \
+                -v "${LEGACY_HOMESHARE}:/legacy:z" \
+                alpine:3.20 sh -c 'chmod 0777 /homeshare && cp -rn /legacy/. /homeshare/ 2>/dev/null || true && chmod -R a+rwX /homeshare 2>/dev/null || true'
+            else
+              HOMESHARE_DIR="$LEGACY_HOMESHARE"
+            fi
+
+            HOMESHARE_QUOTA_GB=1024
             if grep -qE '^[[:space:]]*HOMESHARE_DIR=' .env 2>/dev/null; then
               sed -i -E "s|^[[:space:]]*HOMESHARE_DIR=.*|HOMESHARE_DIR=${HOMESHARE_DIR}|" .env || true
             else
               echo "HOMESHARE_DIR=${HOMESHARE_DIR}" >> .env
+            fi
+            if grep -qE '^[[:space:]]*HOMESHARE_QUOTA_GB=' .env 2>/dev/null; then
+              sed -i -E "s|^[[:space:]]*HOMESHARE_QUOTA_GB=.*|HOMESHARE_QUOTA_GB=${HOMESHARE_QUOTA_GB}|" .env || true
+            else
+              echo "HOMESHARE_QUOTA_GB=${HOMESHARE_QUOTA_GB}" >> .env
             fi
 
             read_env_val() {
@@ -391,6 +408,7 @@ jobs:
             BIND_IP="${LAN_IP:-0.0.0.0}"
             printf '%s\n' \
               "HOMESHARE_DIR=${HOMESHARE_DIR}" \
+              "HOMESHARE_QUOTA_GB=${HOMESHARE_QUOTA_GB}" \
               "HOMESHARE_BIND_IP=${BIND_IP}" \
               "HOMESHARE_LAN_IP=${LAN_IP:-}" \
               "HOMESHARE_WEB_PORT=8088" \

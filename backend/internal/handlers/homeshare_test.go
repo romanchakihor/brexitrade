@@ -14,8 +14,28 @@ func TestHomeShareChunkedUploadAndRangeStreaming(t *testing.T) {
 	tmpDir := t.TempDir()
 	srv := &Server{
 		Cfg: config.Config{
-			HomeShareDir: tmpDir,
+			HomeShareDir:     tmpDir,
+			HomeShareQuotaGB: 1024, // 1 TB quota
 		},
+	}
+
+	// Verify 1 TB (1024 GiB) folder quota calculation
+	usage := srv.computeHomeShareDiskUsage(tmpDir)
+	const oneTiB = uint64(1024) * 1024 * 1024 * 1024
+	if usage.TotalBytes != oneTiB || usage.TotalHuman != "1.00 ТБ" {
+		t.Fatalf("expected 1.00 ТБ (%d bytes), got %s (%d bytes)", oneTiB, usage.TotalHuman, usage.TotalBytes)
+	}
+
+	// Reject upload exceeding 1 TB quota (507 Insufficient Storage)
+	tooBigPayload, _ := json.Marshal(map[string]any{
+		"dir":       "",
+		"fileName":  "huge.mkv",
+		"totalSize": int64(oneTiB) + 1024,
+	})
+	tooBigRec := httptest.NewRecorder()
+	srv.HandleHomeShareUploadInit(tooBigRec, httptest.NewRequest(http.MethodPost, "/api/admin/homeshare/upload/init", bytes.NewReader(tooBigPayload)))
+	if tooBigRec.Code != http.StatusInsufficientStorage {
+		t.Fatalf("expected 507 Insufficient Storage for >1TB file, got %d", tooBigRec.Code)
 	}
 
 	// 1. Reject path traversal attempts

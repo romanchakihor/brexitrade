@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -68,6 +69,60 @@ func formatBytesUA(b int64) string {
 		}
 	}
 	return fmt.Sprintf("%d Б", b)
+}
+
+func calcHomeShareUsedBytes(root string) uint64 {
+	var used uint64
+	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && info.Size() > 0 {
+			used += uint64(info.Size())
+		}
+		return nil
+	})
+	return used
+}
+
+func (s *Server) computeHomeShareDiskUsage(absRoot string) HomeShareDiskUsage {
+	fsFree, fsTotal := getRawFsStats(absRoot)
+	if s.Cfg.HomeShareQuotaGB > 0 {
+		quotaBytes := uint64(s.Cfg.HomeShareQuotaGB) * 1024 * 1024 * 1024
+		used := calcHomeShareUsedBytes(absRoot)
+		var free uint64
+		if quotaBytes > used {
+			free = quotaBytes - used
+		}
+		if fsTotal > 0 && fsFree < free {
+			free = fsFree
+		}
+		usedPct := 0
+		if quotaBytes > 0 && quotaBytes >= free {
+			usedPct = int(((quotaBytes - free) * 100) / quotaBytes)
+		}
+		return HomeShareDiskUsage{
+			FreeBytes:  free,
+			TotalBytes: quotaBytes,
+			FreeHuman:  formatBytesUA(int64(free)),
+			TotalHuman: formatBytesUA(int64(quotaBytes)),
+			UsedPct:    usedPct,
+		}
+	}
+	if fsTotal == 0 {
+		return HomeShareDiskUsage{}
+	}
+	usedPct := 0
+	if fsTotal >= fsFree {
+		usedPct = int(((fsTotal - fsFree) * 100) / fsTotal)
+	}
+	return HomeShareDiskUsage{
+		FreeBytes:  fsFree,
+		TotalBytes: fsTotal,
+		FreeHuman:  formatBytesUA(int64(fsFree)),
+		TotalHuman: formatBytesUA(int64(fsTotal)),
+		UsedPct:    usedPct,
+	}
 }
 
 func (s *Server) ensureHomeShareRoot() (string, error) {
@@ -211,7 +266,7 @@ func (s *Server) HandleHomeShareList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"currentDir": relDir,
 		"items":      items,
-		"disk":       getHomeShareDiskUsage(absRoot),
+		"disk":       s.computeHomeShareDiskUsage(absRoot),
 		"smb":        smbInfo,
 	})
 }
@@ -319,10 +374,18 @@ func (s *Server) HandleHomeShareUploadInit(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "Некоректна назва файлу")
 		return
 	}
-	_, absDir, _, err := s.resolveHomeSharePath(req.Dir)
+	absRoot, absDir, _, err := s.resolveHomeSharePath(req.Dir)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+
+	if s.Cfg.HomeShareQuotaGB > 0 && req.TotalSize > 0 {
+		usage := s.computeHomeShareDiskUsage(absRoot)
+		if uint64(req.TotalSize) > usage.FreeBytes {
+			writeError(w, http.StatusInsufficientStorage, fmt.Sprintf("Недостатньо місця у Домашній папці (доступно %s із %s)", usage.FreeHuman, usage.TotalHuman))
+			return
+		}
 	}
 
 	finalPath := filepath.Join(absDir, cleanName)
@@ -396,6 +459,11 @@ func (s *Server) HandleHomeShareUploadChunk(w http.ResponseWriter, r *http.Reque
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
 
+	if sess.TotalSize > 0 && offset >= sess.TotalSize {
+		writeError(w, http.StatusBadRequest, "Зміщення чанка перевищує заявлений розмір файлу")
+		return
+	}
+
 	f, err := os.OpenFile(sess.TempPath, os.O_WRONLY, 0666)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не вдалося відкрити файл чанка: "+err.Error())
@@ -408,8 +476,12 @@ func (s *Server) HandleHomeShareUploadChunk(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// Cap a single chunk at 64 MB (frontend sends 16 MB chunks)
-	limited := http.MaxBytesReader(w, r.Body, 64<<20)
+	// Cap a single chunk at 64 MB (frontend sends 16 MB chunks) and never allow writing past sess.TotalSize
+	maxChunk := int64(64 << 20)
+	if sess.TotalSize > 0 && sess.TotalSize-offset < maxChunk {
+		maxChunk = sess.TotalSize - offset
+	}
+	limited := http.MaxBytesReader(w, r.Body, maxChunk)
 	written, err := io.Copy(f, limited)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Помилка запису чанка на диск: "+err.Error())

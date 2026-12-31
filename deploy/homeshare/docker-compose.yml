@@ -11,6 +11,7 @@ services:
       LAN_IP: "${HOMESHARE_LAN_IP:-}"
       SMB_USER: "${HOMESHARE_USER:-home}"
       SMB_PASS: "${HOMESHARE_PASS:-home}"
+      HOMESHARE_QUOTA_GB: "${HOMESHARE_QUOTA_GB:-1024}"
       TZ: Europe/Kyiv
     ports:
       - "${HOMESHARE_BIND_IP:-0.0.0.0}:${HOMESHARE_WEB_PORT:-8088}:8088"
@@ -31,6 +32,7 @@ services:
     environment:
       SMB_USER: "${HOMESHARE_USER:-home}"
       SMB_PASS: "${HOMESHARE_PASS:-home}"
+      SMB_QUOTA_GB: "${HOMESHARE_QUOTA_GB:-1024}"
       TZ: Europe/Kyiv
     ports:
       - "${HOMESHARE_BIND_IP:-0.0.0.0}:445:445"

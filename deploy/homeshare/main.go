@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +27,7 @@ type Server struct {
 	Port    string
 	SmbUser string
 	SmbPass string
+	QuotaGB int64
 }
 
 type FileEntry struct {
@@ -86,12 +89,20 @@ func main() {
 		smbPass = "home"
 	}
 
+	quotaGB := int64(1024)
+	if rawQ, ok := os.LookupEnv("HOMESHARE_QUOTA_GB"); ok && strings.TrimSpace(rawQ) != "" {
+		if parsed, err := strconv.ParseInt(strings.TrimSpace(rawQ), 10, 64); err == nil && parsed >= 0 {
+			quotaGB = parsed
+		}
+	}
+
 	srv := &Server{
 		RootDir: absRoot,
 		LanIP:   strings.TrimSpace(os.Getenv("LAN_IP")),
 		Port:    port,
 		SmbUser: smbUser,
 		SmbPass: smbPass,
+		QuotaGB: quotaGB,
 	}
 
 	mux := http.NewServeMux()
@@ -261,7 +272,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"currentDir": relDir,
 		"items":      items,
-		"disk":       getDiskUsage(s.RootDir),
+		"disk":       s.computeDiskUsage(),
 		"connection": map[string]string{
 			"lanIp":   lanHost,
 			"webUrl":  fmt.Sprintf("http://%s:%s", lanHost, s.Port),
@@ -309,6 +320,60 @@ func (s *Server) handleMkdir(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"created": cleanName})
 }
 
+func (s *Server) calcUsedBytes() uint64 {
+	var used uint64
+	_ = filepath.WalkDir(s.RootDir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && info.Size() > 0 {
+			used += uint64(info.Size())
+		}
+		return nil
+	})
+	return used
+}
+
+func (s *Server) computeDiskUsage() DiskUsage {
+	fsFree, fsTotal := getRawFsStats(s.RootDir)
+	if s.QuotaGB > 0 {
+		quotaBytes := uint64(s.QuotaGB) * 1024 * 1024 * 1024
+		used := s.calcUsedBytes()
+		var free uint64
+		if quotaBytes > used {
+			free = quotaBytes - used
+		}
+		if fsTotal > 0 && fsFree < free {
+			free = fsFree
+		}
+		usedPct := 0
+		if quotaBytes > 0 && quotaBytes >= free {
+			usedPct = int(((quotaBytes - free) * 100) / quotaBytes)
+		}
+		return DiskUsage{
+			FreeBytes:  free,
+			TotalBytes: quotaBytes,
+			FreeHuman:  formatBytes(int64(free)),
+			TotalHuman: formatBytes(int64(quotaBytes)),
+			UsedPct:    usedPct,
+		}
+	}
+	if fsTotal == 0 {
+		return DiskUsage{}
+	}
+	usedPct := 0
+	if fsTotal >= fsFree {
+		usedPct = int(((fsTotal - fsFree) * 100) / fsTotal)
+	}
+	return DiskUsage{
+		FreeBytes:  fsFree,
+		TotalBytes: fsTotal,
+		FreeHuman:  formatBytes(int64(fsFree)),
+		TotalHuman: formatBytes(int64(fsTotal)),
+		UsedPct:    usedPct,
+	}
+}
+
 // handleUpload streams multi-gigabyte files directly to disk without buffering in RAM.
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	dirParam := r.URL.Query().Get("dir")
@@ -316,6 +381,14 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+
+	if s.QuotaGB > 0 && r.ContentLength > 0 {
+		usage := s.computeDiskUsage()
+		if uint64(r.ContentLength) > usage.FreeBytes+(8<<20) {
+			writeError(w, http.StatusInsufficientStorage, fmt.Sprintf("Недостатньо місця у Домашній папці (доступно %s із %s)", usage.FreeHuman, usage.TotalHuman))
+			return
+		}
 	}
 
 	mr, err := r.MultipartReader()

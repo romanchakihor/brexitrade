@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -21,6 +22,7 @@ type Config struct {
 	HomeShareDir         string
 	HomeShareLanIP       string
 	HomeShareWebPort     string
+	HomeShareQuotaGB     int64
 }
 
 func Load() Config {
@@ -64,6 +66,13 @@ func Load() Config {
 		dbURL = "postgres://brexitrade:brexitrade@localhost:5432/brexitrade?sslmode=disable"
 	}
 
+	quotaGB := int64(1024) // Default 1 TB (1024 GiB) HomeShare folder quota
+	if rawQuota, ok := os.LookupEnv("HOMESHARE_QUOTA_GB"); ok && strings.TrimSpace(rawQuota) != "" {
+		if parsed, err := strconv.ParseInt(strings.TrimSpace(rawQuota), 10, 64); err == nil && parsed >= 0 {
+			quotaGB = parsed
+		}
+	}
+
 	return Config{
 		Port:                 getEnv("PORT", getEnv("BACKEND_PORT", "4040")),
 		DatabaseURL:          dbURL,
@@ -74,6 +83,7 @@ func Load() Config {
 		HomeShareDir:         getEnv("HOMESHARE_INTERNAL_DIR", getEnv("HOMESHARE_DIR", "./homeshare_data")),
 		HomeShareLanIP:       strings.TrimSpace(os.Getenv("HOMESHARE_LAN_IP")),
 		HomeShareWebPort:     getEnv("HOMESHARE_WEB_PORT", "8088"),
+		HomeShareQuotaGB:     quotaGB,
 	}
 }
 
