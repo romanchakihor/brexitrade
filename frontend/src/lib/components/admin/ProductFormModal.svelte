@@ -55,6 +55,11 @@
 		],
 		appliance: [
 			{ label: 'Перехідник з британської вилки UK на розетку EU (16A із заземленням)', price: 160 }
+		],
+		foster: [
+			{ label: 'Додати 2 полиці GN 2/1 з нержавіючої сталі + направляючі', price: 2400 },
+			{ label: 'Комплект посилених промислових коліс із стопорами', price: 1850 },
+			{ label: 'Промисловий силовий кабель/перехідник UK → EU (16A із заземленням)', price: 350 }
 		]
 	};
 
@@ -820,6 +825,13 @@
 									class="px-2.5 py-1 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-900 text-[11px] font-bold"
 								>
 									+ Набір для Сервера
+								</button>
+								<button
+									type="button"
+									onclick={() => addPresetPack('foster')}
+									class="px-2.5 py-1 rounded-lg bg-cyan-100 hover:bg-cyan-200 text-cyan-950 text-[11px] font-bold"
+								>
+									+ Набір для Холодильника Foster
 								</button>
 								<button
 									type="button"

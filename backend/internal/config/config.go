@@ -62,7 +62,7 @@ func Load() Config {
 	}
 
 	return Config{
-		Port:                 getEnv("PORT", getEnv("BACKEND_PORT", "9000")),
+		Port:                 getEnv("PORT", getEnv("BACKEND_PORT", "4040")),
 		DatabaseURL:          dbURL,
 		AdminInitialUsername: getEnv("ADMIN_INITIAL_USERNAME", "admin"),
 		AdminInitialPassword: initPass,

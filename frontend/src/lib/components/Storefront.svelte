@@ -45,6 +45,18 @@
 	);
 
 	let activeCat = $derived(categories.find((c) => c.id === categoryId) || null);
+	let fosterCategory = $derived(
+		categories.find(
+			(c) => c.id === 'cat-foster' || String(c.name || '').toLowerCase().includes('foster')
+		) || null
+	);
+	let fosterProducts = $derived(
+		products.filter(
+			(p) =>
+				p.categoryId === (fosterCategory?.id || 'cat-foster') ||
+				String(p.name || '').toLowerCase().includes('foster')
+		)
+	);
 
 	let filteredProducts = $derived.by(() => {
 		let list = products.filter((p) => {
@@ -210,7 +222,7 @@
 							type="text"
 							value={searchInputVal}
 							oninput={handleSearchInput}
-							placeholder="Пошук ноутбуків, серверів, свічів, SKU, штрих-коду..."
+							placeholder="Пошук ноутбуків, серверів, холодильників Foster, SKU, штрих-коду..."
 							autocomplete="off"
 							class="w-full pl-10 pr-24 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 transition"
 						/>
@@ -228,6 +240,13 @@
 				<div class="order-2 lg:order-3 flex items-center gap-2 sm:gap-5 shrink-0">
 					<nav class="hidden xl:flex items-center gap-5 text-sm font-medium text-slate-300">
 						<a href="#aboutSection" class="hover:text-emerald-400 transition">Про компанію</a>
+						<a
+							href="#fosterSection"
+							class="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-bold transition"
+						>
+							<Icon name="snowflake" class="w-3.5 h-3.5" />
+							<span>Foster UK</span>
+						</a>
 						<a href="#catalogSection" class="hover:text-emerald-400 transition">Каталог</a>
 						<a href="#b2bSection" class="hover:text-emerald-400 transition">Опт B2B</a>
 						<a href="#testingSection" class="hover:text-emerald-400 transition">Гарантія</a>
@@ -282,6 +301,14 @@
 						onclick={() => (mobileNavOpen = false)}
 						class="hover:text-emerald-400 py-1">Про компанію</a
 					>
+					<a
+						href="#fosterSection"
+						onclick={() => (mobileNavOpen = false)}
+						class="text-cyan-300 hover:text-cyan-200 font-bold py-1 flex items-center gap-1"
+					>
+						<Icon name="snowflake" class="w-3.5 h-3.5" />
+						<span>Холодильники Foster UK</span>
+					</a>
 					<a
 						href="#catalogSection"
 						onclick={() => (mobileNavOpen = false)}
@@ -473,6 +500,170 @@
 					</div>
 				</div>
 			</div>
+		</div>
+	</section>
+
+	<!-- СПЕЦІАЛЬНИЙ РОЗДІЛ: ПРОМИСЛОВІ ХОЛОДИЛЬНИКИ FOSTER (UK) -->
+	<section
+		id="fosterSection"
+		class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950 text-white border-b border-cyan-900/60"
+	>
+		<div
+			class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14 space-y-8"
+		>
+			<div class="grid lg:grid-cols-12 gap-8 items-center">
+				<div class="lg:col-span-7 space-y-4">
+					<div
+						class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-extrabold tracking-wide"
+					>
+						<Icon name="snowflake" class="w-4 h-4 text-cyan-300" />
+						<span>FOSTER REFRIGERATOR • MADE IN BRITAIN (KING'S LYNN, UK)</span>
+					</div>
+
+					<h2 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight">
+						Промислові холодильники та морозильні шафи <span class="text-cyan-300">FOSTER</span>
+					</h2>
+
+					<p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+						Прямий імпорт професійного холодильного обладнання <strong>Foster EcoPro G2</strong> з
+						Великої Британії для ресторанів, супермаркетів, пекарень, dark kitchen та харчових
+						виробництв. Харчова нержавіюча сталь <strong>AISI 304</strong>, стандарт
+						<strong>Gastronorm GN 2/1 та GN 1/1</strong>, екологічний холодоагент
+						<strong>R290</strong> та робота в гарячих цехах до <strong>+43°C</strong>.
+					</p>
+
+					<div class="flex flex-wrap items-center gap-2.5 pt-1">
+						<button
+							type="button"
+							onclick={() => {
+								selectCategoryFilter(fosterCategory?.id || 'cat-foster', 'all');
+								document.getElementById('catalogSection')?.scrollIntoView({ behavior: 'smooth' });
+							}}
+							class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-cyan-500/20 transition"
+						>
+							<Icon name="snowflake" class="w-4 h-4" />
+							<span>Відкрити всі моделі Foster у каталозі ({fosterProducts.length})</span>
+						</button>
+
+						{#each fosterCategory?.subcategories || ['Холодильні шафи Foster EcoPro', 'Морозильні шафи Foster', 'Холодильні столи Гастронорм'] as fSub}
+							<button
+								type="button"
+								onclick={() => {
+									selectCategoryFilter(fosterCategory?.id || 'cat-foster', fSub);
+									document.getElementById('catalogSection')?.scrollIntoView({ behavior: 'smooth' });
+								}}
+								class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-cyan-100 transition"
+							>
+								{fSub}
+							</button>
+						{/each}
+					</div>
+				</div>
+
+				<div class="lg:col-span-5 grid grid-cols-2 gap-3">
+					<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
+						<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">+1°C / -21°C</div>
+						<div class="text-xs text-slate-300 mt-1 leading-snug">
+							Середньотемпературні та морозильні шафи EcoPro G2
+						</div>
+					</div>
+					<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
+						<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">AISI 304</div>
+						<div class="text-xs text-slate-300 mt-1 leading-snug">
+							Харчова нержавіюча сталь та стандарт GN 2/1 і GN 1/1
+						</div>
+					</div>
+					<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
+						<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">24 год тест</div>
+						<div class="text-xs text-slate-300 mt-1 leading-snug">
+							Перевірка тиску R290, відтайки та нові ущільнювачі дверей
+						</div>
+					</div>
+					<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
+						<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">Опт HoReCa</div>
+						<div class="text-xs text-slate-300 mt-1 leading-snug">
+							Спецціни від 3 та 5 одиниць для мереж і ресторанів
+						</div>
+					</div>
+				</div>
+			</div>
+
+			{#if fosterProducts.length > 0}
+				<div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+					{#each fosterProducts.slice(0, 4) as fp (fp.id)}
+						{@const fpPricing = calculateProductPricing(fp, 1, [])}
+						{@const fpFallback = createFallbackSvg(fp.sku)}
+						{@const fpImg = Array.isArray(fp.images) && fp.images[0] ? fp.images[0] : fpFallback}
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<div
+							onclick={() => onOpenProduct?.(fp)}
+							class="group rounded-2xl bg-slate-900/90 hover:bg-slate-900 border border-cyan-500/25 hover:border-cyan-400 p-3.5 flex flex-col justify-between gap-3 cursor-pointer transition shadow-lg"
+						>
+							<div class="space-y-2.5">
+								<div class="relative aspect-[16/10] rounded-xl overflow-hidden bg-slate-800">
+									<img
+										src={fpImg}
+										alt={fp.name}
+										onerror={(e) => {
+											e.currentTarget.src = fpFallback;
+										}}
+										class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+									/>
+									<span
+										class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-cyan-400 text-slate-950 text-[10px] font-extrabold"
+									>
+										FOSTER • UK
+									</span>
+									{#if fpPricing.discountPct > 0}
+										<span
+											class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-extrabold"
+										>
+											-{fpPricing.discountPct}%
+										</span>
+									{/if}
+								</div>
+
+								<div>
+									<div class="flex items-center justify-between text-[11px] text-slate-400">
+										<span class="font-mono">{fp.sku}</span>
+										<span class="text-cyan-300 font-semibold">
+											{fp.stock > 0 ? `В наявності (${fp.stock})` : 'Під замовлення'}
+										</span>
+									</div>
+									<h3 class="font-bold text-xs sm:text-sm text-white group-hover:text-cyan-300 transition line-clamp-2 mt-1 leading-snug">
+										{fp.name}
+									</h3>
+									<p class="text-[11px] text-slate-400 line-clamp-2 mt-1 leading-relaxed">
+										{fp.shortSpecs || ''}
+									</p>
+								</div>
+							</div>
+
+							<div class="pt-2.5 border-t border-slate-800 flex items-end justify-between gap-2">
+								<div>
+									{#if fpPricing.discountPct > 0}
+										<div class="text-[10px] text-slate-500 line-through">
+											{formatUAH(fpPricing.baseRawPrice)}
+										</div>
+									{/if}
+									<div class="text-base font-extrabold text-white leading-none">
+										{formatUAH(fpPricing.retailDiscountedUnit)}
+									</div>
+									<div class="text-[10px] text-cyan-300 font-semibold mt-0.5">
+										Опт B2B: {formatUAH(fpPricing.tier5Unit)}
+									</div>
+								</div>
+								<span
+									class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 group-hover:bg-cyan-400 text-cyan-200 group-hover:text-slate-950 text-[11px] font-extrabold transition"
+								>
+									Детальніше →
+								</span>
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	</section>
 
@@ -906,6 +1097,14 @@
 								href="#catalogSection"
 								onclick={() => selectCategoryFilter('cat-appliances')}
 								class="hover:text-emerald-400 transition">Кавомашини та техніка з Британії</a
+							>
+						</li>
+						<li>
+							<a
+								href="#catalogSection"
+								onclick={() => selectCategoryFilter(fosterCategory?.id || 'cat-foster')}
+								class="text-cyan-400 hover:text-cyan-300 font-semibold transition"
+								>❄️ Промислові холодильники Foster (UK)</a
 							>
 						</li>
 					</ul>

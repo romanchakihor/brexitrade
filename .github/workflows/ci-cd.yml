@@ -59,7 +59,7 @@ jobs:
       - name: Smoke-test PostgreSQL migrations & API endpoints
         working-directory: backend
         env:
-          PORT: "9000"
+          PORT: "4040"
           DATABASE_URL: "postgres://brexitrade:brexitrade_ci_password@127.0.0.1:5432/brexitrade_ci?sslmode=disable"
           ADMIN_INITIAL_USERNAME: "ci_admin"
           ADMIN_INITIAL_PASSWORD: "CI_Strong_Password_2026!"
@@ -70,7 +70,7 @@ jobs:
           trap "kill $API_PID 2>/dev/null || true" EXIT
 
           for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:9000/api/health >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:4040/api/health >/dev/null 2>&1; then
               echo "Backend healthcheck passed!"
               break
             fi
@@ -81,8 +81,8 @@ jobs:
             sleep 1
           done
 
-          curl -fsS http://127.0.0.1:9000/api/health | grep -q '"status":"ok"'
-          curl -fsS http://127.0.0.1:9000/api/storefront | grep -q '"products"'
+          curl -fsS http://127.0.0.1:4040/api/health | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:4040/api/storefront | grep -q '"products"'
 
   # ---------------------------------------------------------------------------
   # 2. SvelteKit Frontend: dependency install & SSR/client production bundle
@@ -288,7 +288,17 @@ jobs:
               cp .env.example .env
               chmod 600 .env
             fi
-            sed -i -E 's/^[[:space:]]*(BACKEND_PORT|PORT)[[:space:]]*=[[:space:]]*["'\'']?8080["'\'']?[[:space:]]*$/\1=9000/' .env || true
+            if grep -qE '^[[:space:]]*BACKEND_PORT=' .env 2>/dev/null; then
+              sed -i -E 's/^[[:space:]]*BACKEND_PORT=.*/BACKEND_PORT=4040/' .env || true
+            else
+              echo "BACKEND_PORT=4040" >> .env
+            fi
+            if grep -qE '^[[:space:]]*FRONTEND_PORT=' .env 2>/dev/null; then
+              sed -i -E 's/^[[:space:]]*FRONTEND_PORT=.*/FRONTEND_PORT=9000/' .env || true
+            else
+              echo "FRONTEND_PORT=9000" >> .env
+            fi
+            sed -i -E 's/^[[:space:]]*PORT=[[:space:]]*["'\'']?(8080|9000)["'\'']?[[:space:]]*$/PORT=4040/' .env || true
             if grep -qE '^[[:space:]]*TOKEN_SECRET=(CHANGE_ME|$)' .env 2>/dev/null; then
               RAND_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
               sed -i -E "s|^[[:space:]]*TOKEN_SECRET=.*$|TOKEN_SECRET=${RAND_SECRET}|" .env || true
@@ -339,8 +349,9 @@ jobs:
             $COMPOSE_CMD ps
 
             for i in $(seq 1 25); do
-              if $DOCKER_CMD exec brexitrade-backend /app/brexitrade-api -healthcheck >/dev/null 2>&1; then
-                echo "Deployment verified: brexitrade-backend is healthy!"
+              if $DOCKER_CMD exec brexitrade-backend /app/brexitrade-api -healthcheck >/dev/null 2>&1 && \
+                 $DOCKER_CMD exec brexitrade-frontend node -e "fetch('http://127.0.0.1:9000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+                echo "Deployment verified: backend (:4040) and frontend (:9000) are healthy!"
                 exit 0
               fi
               sleep 1

@@ -149,6 +149,7 @@
 				<option value="server">🗄️ Сервер (server)</option>
 				<option value="network">🌐 Мережа / Свіч (network)</option>
 				<option value="coffee">☕ Побутова техніка (coffee)</option>
+				<option value="snowflake">❄️ Холодильне обладнання Foster (snowflake)</option>
 				<option value="cpu">⚙️ Комплектуючі (cpu)</option>
 				<option value="battery-charging">🔋 Живлення / ДБЖ (battery)</option>
 				<option value="hard-drive">💾 Накопичувачі (hard-drive)</option>

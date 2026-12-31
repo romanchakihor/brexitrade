@@ -28,7 +28,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      PORT: "9000"
+      PORT: "4040"
       PGHOST: "postgres"
       PGPORT: "5432"
       PGUSER: ${POSTGRES_USER:-brexitrade}
@@ -41,7 +41,7 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       TZ: Europe/Kyiv
     ports:
-      - "${BACKEND_PORT:-9000}:9000"
+      - "${BACKEND_PORT:-4040}:4040"
     healthcheck:
       test: ["CMD", "/app/brexitrade-api", "-healthcheck"]
       interval: 5s
@@ -60,11 +60,11 @@ services:
         condition: service_healthy
     environment:
       HOST: "0.0.0.0"
-      PORT: "3000"
-      BACKEND_URL: http://backend:9000
+      PORT: "9000"
+      BACKEND_URL: http://backend:4040
       BODY_SIZE_LIMIT: "50M"
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      - "${FRONTEND_PORT:-9000}:9000"
 
 volumes:
   postgres_data:

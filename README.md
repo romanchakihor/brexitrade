@@ -36,8 +36,8 @@ Full-stack B2B/B2C IT equipment & appliances storefront and hidden ERP/CRM admin
    docker compose up --build -d
    ```
 2. Open:
-   - **Storefront & Admin UI**: http://localhost:3000
-   - **Go REST API**: http://localhost:9000/api/health
+   - **Storefront & Admin UI**: http://localhost:9000
+   - **Go REST API**: http://localhost:4040/api/health
 
 ## Local Development (Without Docker for App Services)
 

@@ -21,7 +21,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
 		port := strings.TrimSpace(os.Getenv("PORT"))
 		if port == "" {
-			port = "9000"
+			port = "4040"
 		}
 		tr := &http.Transport{Proxy: nil}
 		client := &http.Client{Timeout: 3 * time.Second, Transport: tr}

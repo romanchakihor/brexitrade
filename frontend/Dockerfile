@@ -14,14 +14,14 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
-ENV PORT=3000
+ENV PORT=9000
 ENV BODY_SIZE_LIMIT=50M
-ENV BACKEND_URL=http://backend:9000
+ENV BACKEND_URL=http://backend:4040
 
 COPY --from=builder /app/build ./build
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 
-EXPOSE 3000
+EXPOSE 9000
 
 CMD ["node", "build"]
