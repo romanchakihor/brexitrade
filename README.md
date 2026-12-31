@@ -58,20 +58,15 @@ Full-stack B2B/B2C IT equipment & appliances storefront and hidden ERP/CRM admin
 
 ## GitHub Actions CI/CD (`.github/workflows/ci-cd.yml`)
 
-Every push or pull request to `main` automatically runs:
+Every push or pull request to `main` (or manual **Run workflow**) automatically runs:
 1. **`backend-ci`**: `go vet`, `go test -race`, Linux binary build, and live PostgreSQL 16 migration + `/api/health` & `/api/storefront` smoke test.
 2. **`frontend-ci`**: `npm ci` and production SvelteKit (`@sveltejs/adapter-node`) bundle verification.
 3. **`docker-publish`**: Validates `docker-compose.yml` and pushes `ghcr.io/<owner>/brexitrade-backend:latest` and `ghcr.io/<owner>/brexitrade-frontend:latest` to GitHub Container Registry.
-4. **Automatic Server Deployment (2 supported modes for Fedora / Linux)**:
-   - **Option A — Self-Hosted Runner on Home Server (no router port forwarding required)**:
-     1. In GitHub → *Settings → Actions → Runners → New self-hosted runner* (Linux), install & start the service on Fedora.
-     2. In *Settings → Secrets and variables → Actions → Variables*, add:
-        - `USE_SELF_HOSTED_RUNNER` = `true`
-        - `DEPLOY_PATH` = `/path/to/brexitrade` (folder containing `docker-compose.yml` and `.env`).
-   - **Option B — Remote SSH Deploy**:
-     In *Settings → Secrets and variables → Actions → Secrets*, add:
-     - `SSH_HOST` (server IP or hostname)
-     - `SSH_PORT` (optional, defaults to `22`)
-     - `SSH_USER` (Linux username on Fedora)
-     - `SSH_PRIVATE_KEY` (private Ed25519/RSA key authorized in `~/.ssh/authorized_keys`)
-     - `DEPLOY_PATH` (folder on server, e.g. `/home/user/brexitrade`).
+4. **`deploy-ssh` (Automatic SSH Deploy to Fedora / Linux Server)**:
+   Configure the following secrets in GitHub → *Settings → Secrets and variables → Actions → Secrets*:
+   - `SSH_HOST` — direct public IP of the server (do not use a Cloudflare-proxied domain, as Cloudflare blocks port 22)
+   - `SSH_USER` — Linux username on Fedora (member of `docker` group or passwordless `sudo docker`)
+   - `SSH_PRIVATE_KEY` — private SSH key (`Ed25519` / `RSA`) authorized in `~/.ssh/authorized_keys`
+   - `SSH_PORT` *(optional)* — SSH port (defaults to `22`)
+   - `DEPLOY_PATH` *(optional)* — path to project directory on the server (auto-detected from running `brexitrade` container if omitted, otherwise defaults to `~/brexitrade`)
+   - `SSH_PASSPHRASE` *(optional)* — passphrase if `SSH_PRIVATE_KEY` is encrypted

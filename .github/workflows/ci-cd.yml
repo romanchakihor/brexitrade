@@ -173,86 +173,130 @@ jobs:
           cache-to: type=gha,mode=max,scope=brexitrade-frontend
 
   # ---------------------------------------------------------------------------
-  # 4A. Remote SSH Deploy to Fedora Server (runs when SSH secrets are set)
+  # 4. SSH Deployment to Fedora Server
+  #    Required GitHub Repository Secrets:
+  #      - SSH_HOST         (Server public IP, e.g. 178.210.131.179 — do NOT use Cloudflare-proxied domain)
+  #      - SSH_USER         (Linux user on Fedora)
+  #      - SSH_PRIVATE_KEY  (Private SSH key authorized on the server)
+  #    Optional GitHub Repository Secrets:
+  #      - SSH_PORT         (Defaults to 22)
+  #      - DEPLOY_PATH      (Path to brexitrade folder on server; auto-detected from running container if omitted)
+  #      - SSH_PASSPHRASE   (If SSH_PRIVATE_KEY is encrypted with a passphrase)
   # ---------------------------------------------------------------------------
   deploy-ssh:
-    name: Deploy to Server via SSH
-    needs: [docker-publish]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.USE_SELF_HOSTED_RUNNER != 'true'
+    name: Deploy to Fedora Server via SSH
+    needs: [backend-ci, frontend-ci]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deploy via SSH & Docker Compose
+      - name: Connect via SSH and update Docker Compose stack
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SSH_HOST: ${{ secrets.SSH_HOST || secrets.HOST || secrets.SERVER_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT || secrets.PORT || '22' }}
+          SSH_USER: ${{ secrets.SSH_USER || secrets.USERNAME || secrets.SERVER_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY || secrets.SSH_KEY || secrets.PRIVATE_KEY }}
+          SSH_PASSPHRASE: ${{ secrets.SSH_PASSPHRASE || '' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || secrets.PROJECT_PATH || '' }}
+          REPO_SLUG: ${{ github.repository }}
         run: |
-          if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ] || [ -z "$SSH_PRIVATE_KEY" ]; then
-            echo "SSH deployment secrets (SSH_HOST, SSH_USER, SSH_PRIVATE_KEY) are not configured yet — skipping SSH step."
-            exit 0
-          fi
+          set -euo pipefail
 
-          PORT="${SSH_PORT:-22}"
-          TARGET_DIR="${DEPLOY_PATH:-~/brexitrade}"
+          MISSING=""
+          [ -z "$SSH_HOST" ] && MISSING="${MISSING} SSH_HOST"
+          [ -z "$SSH_USER" ] && MISSING="${MISSING} SSH_USER"
+          [ -z "$SSH_PRIVATE_KEY" ] && MISSING="${MISSING} SSH_PRIVATE_KEY"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required GitHub Actions Secret(s):${MISSING}. Add them in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
 
-          ssh -i ~/.ssh/deploy_key \
-              -p "$PORT" \
-              -o StrictHostKeyChecking=accept-new \
-              -o ConnectTimeout=15 \
-              "${SSH_USER}@${SSH_HOST}" \
-              "TARGET_DIR=\"$TARGET_DIR\" bash -s" << 'EOF'
-            set -euo pipefail
-            eval cd "$TARGET_DIR"
+          eval "$(ssh-agent -s)" >/dev/null
+          trap 'ssh-agent -k >/dev/null 2>&1 || true; rm -f ~/.ssh/deploy_key' EXIT
 
-            git fetch origin main
-            git reset --hard origin/main
-
-            if docker info >/dev/null 2>&1; then
-              DOCKER_CMD="docker"
-            else
-              DOCKER_CMD="sudo -n docker"
-            fi
-
-            $DOCKER_CMD compose up -d --build --remove-orphans
-            $DOCKER_CMD image prune -f
-          EOF
-
-  # ---------------------------------------------------------------------------
-  # 4B. Self-Hosted Runner Deploy on Fedora (no router port-forwarding needed)
-  #     Enable by setting Repository Variable: USE_SELF_HOSTED_RUNNER = true
-  #     and DEPLOY_PATH = /absolute/path/to/brexitrade
-  # ---------------------------------------------------------------------------
-  deploy-self-hosted:
-    name: Deploy on Self-Hosted Fedora Runner
-    needs: [docker-publish]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.USE_SELF_HOSTED_RUNNER == 'true'
-    runs-on: [self-hosted, linux]
-
-    steps:
-      - name: Update repository & rebuild Docker Compose stack
-        env:
-          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
-        run: |
-          set -euo pipefail
-          TARGET_DIR="${DEPLOY_PATH:-$HOME/brexitrade}"
-          cd "$TARGET_DIR"
-
-          git fetch origin main
-          git reset --hard origin/main
-
-          if docker info >/dev/null 2>&1; then
-            DOCKER_CMD="docker"
+          if [ -n "$SSH_PASSPHRASE" ]; then
+            ASKPASS_BIN=$(mktemp)
+            chmod 700 "$ASKPASS_BIN"
+            printf '#!/bin/sh\necho "%s"\n' "$SSH_PASSPHRASE" > "$ASKPASS_BIN"
+            DISPLAY=:0 SSH_ASKPASS="$ASKPASS_BIN" SSH_ASKPASS_REQUIRE=force ssh-add ~/.ssh/deploy_key </dev/null
+            rm -f "$ASKPASS_BIN"
           else
-            DOCKER_CMD="sudo -n docker"
+            ssh-add ~/.ssh/deploy_key
           fi
 
-          $DOCKER_CMD compose up -d --build --remove-orphans
-          $DOCKER_CMD image prune -f
+          ssh -p "$SSH_PORT" \
+              -o StrictHostKeyChecking=accept-new \
+              -o ConnectTimeout=20 \
+              -o ServerAliveInterval=15 \
+              "${SSH_USER}@${SSH_HOST}" \
+              "TARGET_DIR=\"$DEPLOY_PATH\" REPO_SLUG=\"$REPO_SLUG\" bash -s" << 'EOF'
+            set -euo pipefail
+
+            if docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+              DOCKER_CMD="docker"
+              COMPOSE_CMD="docker compose"
+            elif sudo -n docker info >/dev/null 2>&1 && sudo -n docker compose version >/dev/null 2>&1; then
+              DOCKER_CMD="sudo -n docker"
+              COMPOSE_CMD="sudo -n docker compose"
+            elif command -v docker-compose >/dev/null 2>&1; then
+              DOCKER_CMD="docker"
+              COMPOSE_CMD="docker-compose"
+            else
+              echo "ERROR: Docker Compose is not accessible for user '$(whoami)'."
+              echo "Add user to docker group on Fedora: sudo usermod -aG docker $(whoami)"
+              exit 1
+            fi
+
+            if [ -n "${TARGET_DIR:-}" ]; then
+              TARGET_DIR="${TARGET_DIR/#\~/$HOME}"
+            else
+              DETECTED_DIR=$($DOCKER_CMD inspect brexitrade-frontend --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' 2>/dev/null || true)
+              if [ -z "$DETECTED_DIR" ]; then
+                DETECTED_DIR=$($DOCKER_CMD inspect brexitrade-backend --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' 2>/dev/null || true)
+              fi
+              if [ -n "$DETECTED_DIR" ] && [ -d "$DETECTED_DIR" ]; then
+                TARGET_DIR="$DETECTED_DIR"
+              else
+                TARGET_DIR="$HOME/brexitrade"
+              fi
+            fi
+
+            echo "Deploying BREXITRADE in: $TARGET_DIR"
+
+            if [ -d "$TARGET_DIR/.git" ]; then
+              cd "$TARGET_DIR"
+              git config --global --add safe.directory "$TARGET_DIR" || true
+              git fetch origin main
+              git reset --hard origin/main
+            elif [ ! -d "$TARGET_DIR" ]; then
+              git clone --branch main "https://github.com/${REPO_SLUG}.git" "$TARGET_DIR"
+              cd "$TARGET_DIR"
+            else
+              cd "$TARGET_DIR"
+              git init
+              git remote add origin "https://github.com/${REPO_SLUG}.git" || git remote set-url origin "https://github.com/${REPO_SLUG}.git"
+              git fetch origin main
+              git checkout -f -B main origin/main
+            fi
+
+            $COMPOSE_CMD up -d --build --remove-orphans
+            $DOCKER_CMD image prune -f || true
+            $COMPOSE_CMD ps
+
+            for i in $(seq 1 25); do
+              if $DOCKER_CMD exec brexitrade-backend wget -qO- http://127.0.0.1:8080/api/health 2>/dev/null | grep -q '"ok"'; then
+                echo "Deployment verified: brexitrade-backend is healthy!"
+                exit 0
+              fi
+              sleep 1
+            done
+
+            echo "WARNING: Backend healthcheck did not respond within 25s; check container logs."
+            $COMPOSE_CMD logs --tail=30 backend
+            exit 1
+          EOF
