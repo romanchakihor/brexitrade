@@ -1,0 +1,15 @@
+FROM golang:alpine AS builder
+
+WORKDIR /src
+COPY go.mod main.go ./
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /homeshare-web .
+
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates tzdata
+WORKDIR /app
+COPY --from=builder /homeshare-web /app/homeshare-web
+
+VOLUME ["/share"]
+EXPOSE 8088
+
+CMD ["/app/homeshare-web"]

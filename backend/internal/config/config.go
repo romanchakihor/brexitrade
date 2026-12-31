@@ -18,6 +18,8 @@ type Config struct {
 	AdminInitialPassword string
 	TokenSecret          string
 	AllowedOrigins       string
+	HomeShareLanIP       string
+	HomeShareWebPort     string
 }
 
 func Load() Config {
@@ -68,6 +70,8 @@ func Load() Config {
 		AdminInitialPassword: initPass,
 		TokenSecret:          secret,
 		AllowedOrigins:       getEnv("ALLOWED_ORIGINS", "*"),
+		HomeShareLanIP:       strings.TrimSpace(os.Getenv("HOMESHARE_LAN_IP")),
+		HomeShareWebPort:     getEnv("HOMESHARE_WEB_PORT", "8088"),
 	}
 }
 

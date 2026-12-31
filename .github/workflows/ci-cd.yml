@@ -56,6 +56,12 @@ jobs:
         working-directory: backend
         run: CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o brexitrade-api ./cmd/server
 
+      - name: Verify HomeShare LAN service builds
+        working-directory: deploy/homeshare
+        run: |
+          go vet ./...
+          CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o homeshare-web .
+
       - name: Smoke-test PostgreSQL migrations & API endpoints
         working-directory: backend
         env:
@@ -304,6 +310,25 @@ jobs:
               sed -i -E "s|^[[:space:]]*TOKEN_SECRET=.*$|TOKEN_SECRET=${RAND_SECRET}|" .env || true
             fi
 
+            # Detect Fedora server private LAN IP (192.168.x.x / 10.x.x.x / 172.16-31.x.x) for HomeShare
+            RAW_SRC_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}' || true)
+            if printf '%s' "$RAW_SRC_IP" | grep -qE '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)'; then
+              LAN_IP="$RAW_SRC_IP"
+            else
+              LAN_IP=$(ip -4 -o addr show 2>/dev/null | awk '!/ docker0| br-| veth| virbr| lo/ {split($4,a,"/"); print a[1]}' | grep -E '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)' | head -n1 || true)
+            fi
+
+            if [ -n "$LAN_IP" ]; then
+              if grep -qE '^[[:space:]]*HOMESHARE_LAN_IP=' .env 2>/dev/null; then
+                sed -i -E "s|^[[:space:]]*HOMESHARE_LAN_IP=.*|HOMESHARE_LAN_IP=${LAN_IP}|" .env || true
+              else
+                echo "HOMESHARE_LAN_IP=${LAN_IP}" >> .env
+              fi
+            fi
+            if ! grep -qE '^[[:space:]]*HOMESHARE_WEB_PORT=' .env 2>/dev/null; then
+              echo "HOMESHARE_WEB_PORT=8088" >> .env
+            fi
+
             read_env_val() {
               grep -E "^[[:space:]]*$1=" .env 2>/dev/null | tail -n1 | cut -d= -f2- | tr -d '\r' | sed -E "s/^[[:space:]]*//; s/[[:space:]]*$//; s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/" || true
             }
@@ -347,6 +372,51 @@ jobs:
 
             $DOCKER_CMD image prune -f || true
             $COMPOSE_CMD ps
+
+            # Deploy Home Network Shared Folder (Web :8088 + Samba SMB :445, LAN-only)
+            HOMESHARE_DIR="$HOME/HomeShare"
+            mkdir -p "$HOMESHARE_DIR"
+            chmod 0777 "$HOMESHARE_DIR"
+            sed -i 's/\r$//' deploy/homeshare/entrypoint-samba.sh
+            chmod +x deploy/homeshare/entrypoint-samba.sh
+
+            BIND_IP="${LAN_IP:-0.0.0.0}"
+            printf '%s\n' \
+              "HOMESHARE_DIR=${HOMESHARE_DIR}" \
+              "HOMESHARE_BIND_IP=${BIND_IP}" \
+              "HOMESHARE_LAN_IP=${LAN_IP:-}" \
+              "HOMESHARE_WEB_PORT=8088" \
+              "HOMESHARE_USER=home" \
+              "HOMESHARE_PASS=home" \
+              > deploy/homeshare/.env
+
+            SAMBA_CONFLICT=0
+            if ! $DOCKER_CMD ps --format '{{.Names}}' | grep -q '^homeshare-samba$'; then
+              if ss -tlnH 2>/dev/null | grep -qE ':445[[:space:]]'; then
+                SAMBA_CONFLICT=1
+              fi
+            fi
+
+            if command -v firewall-cmd >/dev/null 2>&1; then
+              sudo -n firewall-cmd --add-port=8088/tcp --add-service=samba >/dev/null 2>&1 || true
+              sudo -n firewall-cmd --permanent --add-port=8088/tcp --add-service=samba >/dev/null 2>&1 || true
+            fi
+
+            if [ "$SAMBA_CONFLICT" -eq 0 ]; then
+              $COMPOSE_CMD -p homeshare --env-file deploy/homeshare/.env -f deploy/homeshare/docker-compose.yml up -d --build --remove-orphans || \
+                $COMPOSE_CMD -p homeshare --env-file deploy/homeshare/.env -f deploy/homeshare/docker-compose.yml up -d --build homeshare-web
+            else
+              echo "Port 445 is already used on Fedora host; starting HomeShare Web UI (:8088) on $HOMESHARE_DIR"
+              $COMPOSE_CMD -p homeshare --env-file deploy/homeshare/.env -f deploy/homeshare/docker-compose.yml up -d --build homeshare-web
+            fi
+
+            if [ -n "$LAN_IP" ]; then
+              echo "=== HomeShare LAN Folder Ready ==="
+              echo "Folder on Fedora: $HOMESHARE_DIR"
+              echo "Phone & Laptop Browser: http://${LAN_IP}:8088"
+              echo "Windows Explorer SMB:   \\\\${LAN_IP}\\HomeShare (user: home / pass: home)"
+              echo "iPhone / macOS / Linux: smb://${LAN_IP}/HomeShare"
+            fi
 
             for i in $(seq 1 25); do
               if $DOCKER_CMD exec brexitrade-backend /app/brexitrade-api -healthcheck >/dev/null 2>&1 && \

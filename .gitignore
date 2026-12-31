@@ -15,6 +15,10 @@ backend/tmp/
 .env
 .env.local
 .env.*.local
+deploy/homeshare/.env
+deploy/homeshare/shared_files/
+deploy/homeshare/homeshare-web
+deploy/homeshare/homeshare-web.exe
 
 # OS & IDE files
 .DS_Store

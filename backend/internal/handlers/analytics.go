@@ -76,6 +76,19 @@ func (s *Server) buildAdminBootstrapPayload(ctx context.Context, me *models.Admi
 		}
 	}
 
+	homeShare := map[string]any{
+		"enabled": s.Cfg.HomeShareLanIP != "",
+		"lanIp":   s.Cfg.HomeShareLanIP,
+		"webPort": s.Cfg.HomeShareWebPort,
+	}
+	if s.Cfg.HomeShareLanIP != "" {
+		homeShare["webUrl"] = fmt.Sprintf("http://%s:%s", s.Cfg.HomeShareLanIP, s.Cfg.HomeShareWebPort)
+		homeShare["smbWin"] = fmt.Sprintf(`\\%s\HomeShare`, s.Cfg.HomeShareLanIP)
+		homeShare["smbUnix"] = fmt.Sprintf("smb://%s/HomeShare", s.Cfg.HomeShareLanIP)
+		homeShare["smbUser"] = "home"
+		homeShare["smbPass"] = "home"
+	}
+
 	return map[string]any{
 		"currentUser": me,
 		"siteDesign":  design,
@@ -84,6 +97,7 @@ func (s *Server) buildAdminBootstrapPayload(ctx context.Context, me *models.Admi
 		"orders":      orders,
 		"customers":   customers,
 		"users":       users,
+		"homeShare":   homeShare,
 		"badges": map[string]int{
 			"newOrdersCount": newOrdersCount,
 			"customersCount": len(customers),

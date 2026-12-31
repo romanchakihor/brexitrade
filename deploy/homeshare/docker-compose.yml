@@ -1,0 +1,38 @@
+services:
+  homeshare-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: homeshare-web
+    restart: unless-stopped
+    environment:
+      PORT: "8088"
+      SHARE_DIR: "/share"
+      LAN_IP: "${HOMESHARE_LAN_IP:-}"
+      SMB_USER: "${HOMESHARE_USER:-home}"
+      SMB_PASS: "${HOMESHARE_PASS:-home}"
+      TZ: Europe/Kyiv
+    ports:
+      - "${HOMESHARE_BIND_IP:-0.0.0.0}:${HOMESHARE_WEB_PORT:-8088}:8088"
+    volumes:
+      - "${HOMESHARE_DIR:-./shared_files}:/share:z"
+    healthcheck:
+      test: ["CMD", "/app/homeshare-web", "-healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  homeshare-samba:
+    build:
+      context: .
+      dockerfile: Dockerfile.samba
+    container_name: homeshare-samba
+    restart: unless-stopped
+    environment:
+      SMB_USER: "${HOMESHARE_USER:-home}"
+      SMB_PASS: "${HOMESHARE_PASS:-home}"
+      TZ: Europe/Kyiv
+    ports:
+      - "${HOMESHARE_BIND_IP:-0.0.0.0}:445:445"
+    volumes:
+      - "${HOMESHARE_DIR:-./shared_files}:/share:z"
