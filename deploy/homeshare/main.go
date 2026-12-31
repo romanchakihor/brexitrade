@@ -730,17 +730,17 @@ var uiTmpl = template.Must(template.New("ui").Parse(`<!DOCTYPE html>
   .crumb-btn { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-weight: 700; font-size: 12px; color: #0f172a; }
   .crumb-btn:hover { background: #e2e8f0; }
   .list { display: flex; flex-direction: column; divide-y: 1px solid #f1f5f9; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 8px; border-bottom: 1px solid #f1f5f9; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; border-bottom: 1px solid #f1f5f9; }
   .row:last-child { border-bottom: none; }
-  .row:hover { background: #f8fafc; border-radius: 12px; }
-  .item-main { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; cursor: pointer; }
-  .icon { width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 19px; flex-shrink: 0; background: #f1f5f9; }
+  .row:hover { background: #f8fafc; border-radius: 10px; }
+  .item-main { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; cursor: pointer; }
+  .icon { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; background: #f1f5f9; }
   .icon.dir { background: #fef3c7; }
   .meta { min-width: 0; flex: 1; }
-  .name { font-size: 13.5px; font-weight: 700; color: #0f172a; word-break: break-word; }
-  .sub { font-size: 11.5px; color: #64748b; margin-top: 2px; }
-  .row-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-  .icon-btn { border: 1px solid #e2e8f0; background: #fff; border-radius: 9px; padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer; color: #334155; text-decoration: none; }
+  .name { font-size: 13px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: 11px; color: #64748b; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .icon-btn { border: 1px solid #e2e8f0; background: #fff; border-radius: 8px; padding: 5px 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; color: #334155; text-decoration: none; }
   .icon-btn:hover { background: #f1f5f9; }
   .icon-btn.del:hover { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
   .empty { text-align: center; padding: 36px 16px; color: #64748b; font-size: 13px; }
@@ -749,9 +749,13 @@ var uiTmpl = template.Must(template.New("ui").Parse(`<!DOCTYPE html>
   .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0f172a; color: #34d399; padding: 3px 7px; border-radius: 6px; font-weight: 700; font-size: 11.5px; user-select: all; display: inline-block; margin-top: 3px; }
   .toast { position: fixed; bottom: 18px; right: 18px; background: #0f172a; color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 12.5px; font-weight: 700; box-shadow: 0 10px 25px rgba(0,0,0,.2); display: none; z-index: 50; }
   @media (max-width: 640px) {
-    .wrap { padding: 12px; }
+    .wrap { padding: 10px; }
+    .card { padding: 11px; }
     .btn { flex: 1; justify-content: center; }
     .btn-group { width: 100%; }
+    .row { gap: 6px; padding: 6px 4px; }
+    .icon-btn { padding: 4px 6px; font-size: 11px; }
+    .hide-xs { display: none; }
   }
 </style>
 </head>
@@ -1077,7 +1081,7 @@ function renderItems(items) {
       const zp = document.createElement('a');
       zp.className = 'icon-btn';
       zp.href = '/api/zip?dir=' + encodeURIComponent(currentDir) + '&path=' + encodeURIComponent(it.relPath);
-      zp.textContent = '📦 ZIP';
+      zp.innerHTML = '📦<span class="hide-xs"> ZIP</span>';
       zp.title = 'Скачати цю папку у ZIP';
       acts.appendChild(zp);
     } else {

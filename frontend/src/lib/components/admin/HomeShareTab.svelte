@@ -639,12 +639,12 @@
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div
 						onclick={navigateUp}
-						class="px-4 sm:px-5 py-3 flex items-center gap-3 hover:bg-slate-50 cursor-pointer transition text-xs font-extrabold text-slate-700"
+						class="px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center gap-2 sm:gap-2.5 hover:bg-slate-50 cursor-pointer transition text-xs font-extrabold text-slate-700"
 					>
-						<span class="w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center text-base">
+						<span class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-100 flex items-center justify-center text-sm">
 							⬆️
 						</span>
-						<span>.. (На рівень вище)</span>
+						<span class="truncate">.. (На рівень вище)</span>
 					</div>
 				{/if}
 
@@ -660,8 +660,8 @@
 						</p>
 					</div>
 				{:else}
-					<div class="px-4 sm:px-5 py-2.5 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-						<label class="inline-flex items-center gap-2.5 cursor-pointer select-none font-bold text-slate-700 hover:text-slate-950">
+					<div class="px-2.5 sm:px-4 py-2 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+						<label class="inline-flex items-center gap-2 cursor-pointer select-none font-bold text-slate-700 hover:text-slate-950">
 							<input
 								type="checkbox"
 								checked={allVisibleSelected}
@@ -669,7 +669,7 @@
 								class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
 							/>
 							<span>
-								{allVisibleSelected ? 'Зняти вибір з усіх' : 'Вибрати всі файли та папки'} ({filteredItems.length})
+								{allVisibleSelected ? 'Зняти всі' : 'Вибрати всі'} ({filteredItems.length})
 							</span>
 						</label>
 
@@ -679,14 +679,14 @@
 								<button
 									type="button"
 									onclick={handleDownloadZip}
-									class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-extrabold transition"
+									class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-extrabold transition"
 								>
-									📦 Скачати вибране ZIP
+									📦 ZIP ({selectedPaths.length})
 								</button>
 							</div>
 						{:else}
-							<span class="text-[11px] text-slate-500">
-								Позначте потрібні файли чи папки галочками, щоб скачати їх одним ZIP-архівом
+							<span class="hidden sm:inline text-[11px] text-slate-500">
+								Позначте файли чи папки галочками, щоб скачати їх одним ZIP-архівом
 							</span>
 						{/if}
 					</div>
@@ -694,11 +694,11 @@
 					{#each filteredItems as it (it.relPath)}
 						{@const isSelected = selectedPaths.includes(it.relPath)}
 						<div
-							class="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 transition {isSelected
+							class="px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-3 transition {isSelected
 								? 'bg-blue-50/70 hover:bg-blue-50'
 								: 'hover:bg-slate-50/90'}"
 						>
-							<div class="flex items-center gap-3 min-w-0 flex-1">
+							<div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
 								<label
 									class="flex items-center justify-center p-1 -m-1 cursor-pointer shrink-0"
 									title="Позначити для скачування у ZIP"
@@ -707,7 +707,7 @@
 										type="checkbox"
 										checked={isSelected}
 										onchange={() => toggleSelectItem(it.relPath)}
-										class="w-4 h-4 sm:w-[18px] sm:h-[18px] rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
+										class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
 									/>
 								</label>
 
@@ -715,10 +715,11 @@
 								<!-- svelte-ignore a11y_no_static_element_interactions -->
 								<div
 									onclick={() => handleRowClick(it)}
-									class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group"
+									title={it.name}
+									class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 cursor-pointer group"
 								>
 									<div
-										class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 {it.isDir
+										class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm sm:text-base shrink-0 {it.isDir
 											? 'bg-amber-100/80'
 											: isVideoExt(it.ext)
 												? 'bg-purple-100/80'
@@ -730,33 +731,37 @@
 									</div>
 									<div class="min-w-0 flex-1">
 										<div
-											class="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-emerald-700 break-words leading-snug"
+											class="text-xs sm:text-[13px] font-bold text-slate-900 group-hover:text-emerald-700 truncate leading-tight"
 										>
 											{it.name}
 										</div>
-										<div class="text-[11px] text-slate-500 mt-0.5">
+										<div class="text-[10px] sm:text-[11px] text-slate-500 truncate leading-tight mt-0.5">
 											{it.sizeHuman} • {it.modTimeStr}
 										</div>
 									</div>
 								</div>
 							</div>
 
-							<div class="flex items-center gap-1.5 shrink-0">
+							<div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
 								{#if isPreviewable(it)}
 									<button
 										type="button"
 										onclick={() => (previewItem = it)}
-										class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 text-[11px] font-extrabold transition"
+										class="px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 text-[11px] font-extrabold transition"
 										title="Дивитися / Відкрити онлайн"
 									>
-										{isVideoExt(it.ext) ? '▶️ Дивитись' : '👁️ Відкрити'}
+										{#if isVideoExt(it.ext)}
+											▶️ <span class="hidden sm:inline">Дивитись</span>
+										{:else}
+											👁️ <span class="hidden sm:inline">Відкрити</span>
+										{/if}
 									</button>
 								{/if}
 
 								{#if it.isDir}
 									<a
 										href={api.getHomeShareZipUrl(currentDir, [it.relPath])}
-										class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-800 hover:text-white border border-blue-200 text-[11px] font-extrabold transition"
+										class="px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-800 hover:text-white border border-blue-200 text-[11px] font-extrabold transition"
 										title="Скачати цю папку одним ZIP-архівом"
 									>
 										📦 <span class="hidden sm:inline">ZIP</span>
@@ -764,7 +769,7 @@
 								{:else}
 									<a
 										href={api.getHomeShareDownloadUrl(it.relPath, false)}
-										class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-[11px] font-bold transition"
+										class="px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-[11px] font-bold transition"
 										title="Скачати файл на пристрій"
 									>
 										⬇️ <span class="hidden sm:inline">Скачати</span>
@@ -777,7 +782,7 @@
 										renameTarget = it;
 										renameInput = it.name;
 									}}
-									class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+									class="px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold transition"
 									title="Перейменувати"
 								>
 									✏️
@@ -786,7 +791,7 @@
 								<button
 									type="button"
 									onclick={() => (deleteTarget = it)}
-									class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-xs font-bold transition"
+									class="px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-[11px] sm:text-xs font-bold transition"
 									title="Видалити"
 								>
 									🗑️
