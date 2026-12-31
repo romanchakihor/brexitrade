@@ -445,6 +445,15 @@ jobs:
               echo "iPhone / macOS / Linux: smb://${LAN_IP}/HomeShare"
             fi
 
+            echo "=== Fedora Storage & Disk Report ==="
+            lsblk -o NAME,SIZE,TYPE,FSTYPE,MODEL,MOUNTPOINTS 2>/dev/null || lsblk 2>/dev/null || true
+            echo "--- Mounted Filesystems (df -hT) ---"
+            df -hT -x tmpfs -x devtmpfs -x overlay 2>/dev/null || df -h 2>/dev/null || true
+            echo "--- LVM / Btrfs Check ---"
+            sudo -n vgs 2>/dev/null || true
+            sudo -n lvs 2>/dev/null || true
+            sudo -n btrfs filesystem show 2>/dev/null || true
+
             for i in $(seq 1 25); do
               if $DOCKER_CMD exec brexitrade-backend /app/brexitrade-api -healthcheck >/dev/null 2>&1 && \
                  $DOCKER_CMD exec brexitrade-frontend node -e "fetch('http://127.0.0.1:9000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
