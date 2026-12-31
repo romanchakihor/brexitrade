@@ -133,13 +133,18 @@ func EnsureInitialAdminUser(ctx context.Context, conn *sqlx.DB, cfg config.Confi
 
 func ResetDefaultSiteDesign(ctx context.Context, conn *sqlx.DB) (models.SiteDesign, error) {
 	def := models.DefaultSiteDesign()
+	models.NormalizeSiteDesign(&def)
 	_, err := conn.ExecContext(ctx, `
 		INSERT INTO site_design (
 			id, hero_badge, hero_title, hero_subtitle, company_about, catalog_title,
-			contact_phone, contact_email, contact_address, font_family, base_font_size,
-			hero_title_scale, hero_bg_image, hero_overlay_opacity, accent_theme, store_bg_theme, updated_at
+			contact_phone, contact_phones, contact_email, contact_address,
+			foster_enabled, foster_nav_label, foster_badge, foster_title, foster_subtitle, foster_button_text, foster_features,
+			font_family, base_font_size, hero_title_scale, hero_bg_image, hero_overlay_opacity, accent_theme, store_bg_theme, updated_at
 		) VALUES (
-			1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW()
+			1, $1, $2, $3, $4, $5,
+			$6, $7, $8, $9,
+			$10, $11, $12, $13, $14, $15, $16,
+			$17, $18, $19, $20, $21, $22, $23, NOW()
 		)
 		ON CONFLICT (id) DO UPDATE SET
 			hero_badge = EXCLUDED.hero_badge,
@@ -148,8 +153,16 @@ func ResetDefaultSiteDesign(ctx context.Context, conn *sqlx.DB) (models.SiteDesi
 			company_about = EXCLUDED.company_about,
 			catalog_title = EXCLUDED.catalog_title,
 			contact_phone = EXCLUDED.contact_phone,
+			contact_phones = EXCLUDED.contact_phones,
 			contact_email = EXCLUDED.contact_email,
 			contact_address = EXCLUDED.contact_address,
+			foster_enabled = EXCLUDED.foster_enabled,
+			foster_nav_label = EXCLUDED.foster_nav_label,
+			foster_badge = EXCLUDED.foster_badge,
+			foster_title = EXCLUDED.foster_title,
+			foster_subtitle = EXCLUDED.foster_subtitle,
+			foster_button_text = EXCLUDED.foster_button_text,
+			foster_features = EXCLUDED.foster_features,
 			font_family = EXCLUDED.font_family,
 			base_font_size = EXCLUDED.base_font_size,
 			hero_title_scale = EXCLUDED.hero_title_scale,
@@ -160,8 +173,9 @@ func ResetDefaultSiteDesign(ctx context.Context, conn *sqlx.DB) (models.SiteDesi
 			updated_at = NOW()
 	`,
 		def.HeroBadge, def.HeroTitle, def.HeroSubtitle, def.CompanyAbout, def.CatalogTitle,
-		def.ContactPhone, def.ContactEmail, def.ContactAddress, def.FontFamily, def.BaseFontSize,
-		def.HeroTitleScale, def.HeroBgImage, def.HeroOverlayOpacity, def.AccentTheme, def.StoreBgTheme,
+		def.ContactPhone, def.ContactPhones, def.ContactEmail, def.ContactAddress,
+		def.FosterEnabled, def.FosterNavLabel, def.FosterBadge, def.FosterTitle, def.FosterSubtitle, def.FosterButtonText, def.FosterFeatures,
+		def.FontFamily, def.BaseFontSize, def.HeroTitleScale, def.HeroBgImage, def.HeroOverlayOpacity, def.AccentTheme, def.StoreBgTheme,
 	)
 	return def, err
 }

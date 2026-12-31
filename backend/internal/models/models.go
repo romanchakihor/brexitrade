@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -179,37 +180,143 @@ func (s SelectedUpgradeSlice) Value() (driver.Value, error) {
 	return json.Marshal(s)
 }
 
+type ContactPhoneItem struct {
+	Phone string `json:"phone"`
+	Label string `json:"label"`
+}
+
+type ContactPhoneSlice []ContactPhoneItem
+
+func (s *ContactPhoneSlice) Scan(src any) error {
+	if src == nil {
+		*s = []ContactPhoneItem{}
+		return nil
+	}
+	bytes, ok := src.([]byte)
+	if !ok {
+		return errors.New("ContactPhoneSlice: expected []byte")
+	}
+	var out []ContactPhoneItem
+	if err := json.Unmarshal(bytes, &out); err != nil {
+		var rawStrings []string
+		if err2 := json.Unmarshal(bytes, &rawStrings); err2 == nil {
+			out = make([]ContactPhoneItem, 0, len(rawStrings))
+			for _, ph := range rawStrings {
+				if strings.TrimSpace(ph) != "" {
+					out = append(out, ContactPhoneItem{Phone: strings.TrimSpace(ph)})
+				}
+			}
+			*s = out
+			return nil
+		}
+		return err
+	}
+	if out == nil {
+		out = []ContactPhoneItem{}
+	}
+	*s = out
+	return nil
+}
+
+func (s ContactPhoneSlice) Value() (driver.Value, error) {
+	if s == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(s)
+}
+
+type FosterFeatureItem struct {
+	Title string `json:"title"`
+	Desc  string `json:"desc"`
+}
+
+type FosterFeatureSlice []FosterFeatureItem
+
+func (s *FosterFeatureSlice) Scan(src any) error {
+	if src == nil {
+		*s = []FosterFeatureItem{}
+		return nil
+	}
+	bytes, ok := src.([]byte)
+	if !ok {
+		return errors.New("FosterFeatureSlice: expected []byte")
+	}
+	var out []FosterFeatureItem
+	if err := json.Unmarshal(bytes, &out); err != nil {
+		return err
+	}
+	if out == nil {
+		out = []FosterFeatureItem{}
+	}
+	*s = out
+	return nil
+}
+
+func (s FosterFeatureSlice) Value() (driver.Value, error) {
+	if s == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(s)
+}
+
 type SiteDesign struct {
-	ID                 int       `db:"id" json:"-"`
-	HeroBadge          string    `db:"hero_badge" json:"heroBadge"`
-	HeroTitle          string    `db:"hero_title" json:"heroTitle"`
-	HeroSubtitle       string    `db:"hero_subtitle" json:"heroSubtitle"`
-	CompanyAbout       string    `db:"company_about" json:"companyAbout"`
-	CatalogTitle       string    `db:"catalog_title" json:"catalogTitle"`
-	ContactPhone       string    `db:"contact_phone" json:"contactPhone"`
-	ContactEmail       string    `db:"contact_email" json:"contactEmail"`
-	ContactAddress     string    `db:"contact_address" json:"contactAddress"`
-	FontFamily         string    `db:"font_family" json:"fontFamily"`
-	BaseFontSize       string    `db:"base_font_size" json:"baseFontSize"`
-	HeroTitleScale     string    `db:"hero_title_scale" json:"heroTitleScale"`
-	HeroBgImage        string    `db:"hero_bg_image" json:"heroBgImage"`
-	HeroOverlayOpacity float64   `db:"hero_overlay_opacity" json:"heroOverlayOpacity"`
-	AccentTheme        string    `db:"accent_theme" json:"accentTheme"`
-	StoreBgTheme       string    `db:"store_bg_theme" json:"storeBgTheme"`
-	UpdatedAt          time.Time `db:"updated_at" json:"-"`
+	ID                 int                `db:"id" json:"-"`
+	HeroBadge          string             `db:"hero_badge" json:"heroBadge"`
+	HeroTitle          string             `db:"hero_title" json:"heroTitle"`
+	HeroSubtitle       string             `db:"hero_subtitle" json:"heroSubtitle"`
+	CompanyAbout       string             `db:"company_about" json:"companyAbout"`
+	CatalogTitle       string             `db:"catalog_title" json:"catalogTitle"`
+	ContactPhone       string             `db:"contact_phone" json:"contactPhone"`
+	ContactPhones      ContactPhoneSlice  `db:"contact_phones" json:"contactPhones"`
+	ContactEmail       string             `db:"contact_email" json:"contactEmail"`
+	ContactAddress     string             `db:"contact_address" json:"contactAddress"`
+	FosterEnabled      bool               `db:"foster_enabled" json:"fosterEnabled"`
+	FosterNavLabel     string             `db:"foster_nav_label" json:"fosterNavLabel"`
+	FosterBadge        string             `db:"foster_badge" json:"fosterBadge"`
+	FosterTitle        string             `db:"foster_title" json:"fosterTitle"`
+	FosterSubtitle     string             `db:"foster_subtitle" json:"fosterSubtitle"`
+	FosterButtonText   string             `db:"foster_button_text" json:"fosterButtonText"`
+	FosterFeatures     FosterFeatureSlice `db:"foster_features" json:"fosterFeatures"`
+	FontFamily         string             `db:"font_family" json:"fontFamily"`
+	BaseFontSize       string             `db:"base_font_size" json:"baseFontSize"`
+	HeroTitleScale     string             `db:"hero_title_scale" json:"heroTitleScale"`
+	HeroBgImage        string             `db:"hero_bg_image" json:"heroBgImage"`
+	HeroOverlayOpacity float64            `db:"hero_overlay_opacity" json:"heroOverlayOpacity"`
+	AccentTheme        string             `db:"accent_theme" json:"accentTheme"`
+	StoreBgTheme       string             `db:"store_bg_theme" json:"storeBgTheme"`
+	UpdatedAt          time.Time          `db:"updated_at" json:"-"`
+}
+
+func DefaultFosterFeatures() FosterFeatureSlice {
+	return FosterFeatureSlice{
+		{Title: "+1°C / -21°C", Desc: "Середньотемпературні та морозильні шафи EcoPro G2"},
+		{Title: "AISI 304", Desc: "Харчова нержавіюча сталь та стандарт GN 2/1 і GN 1/1"},
+		{Title: "24 год тест", Desc: "Перевірка тиску R290, відтайки та нові ущільнювачі дверей"},
+		{Title: "Опт HoReCa", Desc: "Спецціни від 3 та 5 одиниць для мереж і ресторанів"},
+	}
 }
 
 func DefaultSiteDesign() SiteDesign {
 	return SiteDesign{
-		ID:                 1,
-		HeroBadge:          "Прямі поставки з Великої Британії та ЄС • Склад в Україні",
-		HeroTitle:          "Професійна IT-техніка, сервери та побутові прилади з Британії і Європи",
-		HeroSubtitle:       "Компанія «БРЕКЗІТ ТРЕЙД» — прямі поставки вживаної (пост-лізингової) та нової техніки з Великої Британії та Європи (Dell, ThinkPad, HP, Cisco, MikroTik, DeLonghi, Dyson). Кожен пристрій проходить інженерний стрес-тест і отримує Паспорт тестування та гарантію.",
-		CompanyAbout:       "«БРЕКЗІТ ТРЕЙД» спеціалізується на прямому імпорті пост-лізингового парку IT-обладнання великих британських та європейських компаній, а також продажу нового мережевого устаткування. У нашому сервісному центрі кожен ноутбук, сервер, PoE-комутатор чи кавомашина проходить повну діагностику, чистку та тестування під навантаженням.",
-		CatalogTitle:       "Каталог обладнання та техніки",
-		ContactPhone:       "+38 (067) 555-24-80",
+		ID:           1,
+		HeroBadge:    "Прямі поставки з Великої Британії та ЄС • Склад в Україні",
+		HeroTitle:    "Професійна IT-техніка, сервери та побутові прилади з Британії і Європи",
+		HeroSubtitle: "Компанія «БРЕКЗІТ ТРЕЙД» — прямі поставки вживаної (пост-лізингової) та нової техніки з Великої Британії та Європи (Dell, ThinkPad, HP, Cisco, MikroTik, DeLonghi, Dyson, Foster). Кожен пристрій проходить інженерний стрес-тест і отримує Паспорт тестування та гарантію.",
+		CompanyAbout: "«БРЕКЗІТ ТРЕЙД» спеціалізується на прямому імпорті пост-лізингового парку IT-обладнання та промислового холодильного устаткування великих британських і європейських компаній, а також продажу нового мережевого устаткування. У нашому сервісному центрі кожен ноутбук, сервер, PoE-комутатор, холодильник Foster чи кавомашина проходить повну діагностику, чистку та тестування під навантаженням.",
+		CatalogTitle: "Каталог обладнання та техніки",
+		ContactPhone: "+38 (067) 555-24-80",
+		ContactPhones: ContactPhoneSlice{
+			{Phone: "+38 (067) 555-24-80", Label: "Відділ продажів"},
+		},
 		ContactEmail:       "sales@brexitrade.ua",
 		ContactAddress:     "Україна, м. Львів / Київська кільцева, логістичний хаб «БРЕКЗІТ ТРЕЙД»",
+		FosterEnabled:      true,
+		FosterNavLabel:     "Foster UK",
+		FosterBadge:        "FOSTER REFRIGERATOR • MADE IN BRITAIN (KING'S LYNN, UK)",
+		FosterTitle:        "Промислові холодильники та морозильні шафи FOSTER",
+		FosterSubtitle:     "Прямий імпорт професійного холодильного обладнання Foster EcoPro G2 з Великої Британії для ресторанів, супермаркетів, пекарень, dark kitchen та харчових виробництв. Харчова нержавіюча сталь AISI 304, стандарт Gastronorm GN 2/1 та GN 1/1, екологічний холодоагент R290 та робота в гарячих цехах до +43°C.",
+		FosterButtonText:   "Відкрити всі моделі Foster у каталозі",
+		FosterFeatures:     DefaultFosterFeatures(),
 		FontFamily:         "Inter",
 		BaseFontSize:       "16",
 		HeroTitleScale:     "normal",
@@ -218,6 +325,89 @@ func DefaultSiteDesign() SiteDesign {
 		AccentTheme:        "emerald",
 		StoreBgTheme:       "slate",
 	}
+}
+
+func NormalizeSiteDesign(d *SiteDesign) {
+	def := DefaultSiteDesign()
+	if strings.TrimSpace(d.HeroTitle) == "" {
+		d.HeroTitle = def.HeroTitle
+	}
+	if strings.TrimSpace(d.FontFamily) == "" {
+		d.FontFamily = def.FontFamily
+	}
+	if strings.TrimSpace(d.BaseFontSize) == "" {
+		d.BaseFontSize = def.BaseFontSize
+	}
+	if strings.TrimSpace(d.HeroTitleScale) == "" {
+		d.HeroTitleScale = def.HeroTitleScale
+	}
+	if strings.TrimSpace(d.AccentTheme) == "" {
+		d.AccentTheme = def.AccentTheme
+	}
+	if strings.TrimSpace(d.StoreBgTheme) == "" {
+		d.StoreBgTheme = def.StoreBgTheme
+	}
+	if d.HeroOverlayOpacity < 0.1 || d.HeroOverlayOpacity > 1.0 {
+		d.HeroOverlayOpacity = 0.84
+	}
+
+	// Clean & sync multiple phone numbers <-> primary ContactPhone
+	cleanedPhones := make(ContactPhoneSlice, 0, len(d.ContactPhones))
+	for _, item := range d.ContactPhones {
+		ph := strings.TrimSpace(item.Phone)
+		if ph != "" {
+			cleanedPhones = append(cleanedPhones, ContactPhoneItem{
+				Phone: ph,
+				Label: strings.TrimSpace(item.Label),
+			})
+		}
+	}
+	if len(cleanedPhones) == 0 {
+		primary := strings.TrimSpace(d.ContactPhone)
+		if primary == "" {
+			primary = def.ContactPhone
+		}
+		cleanedPhones = ContactPhoneSlice{{Phone: primary, Label: ""}}
+	}
+	d.ContactPhones = cleanedPhones
+	d.ContactPhone = cleanedPhones[0].Phone
+
+	// Backfill Foster defaults if omitted (e.g. older backup payloads)
+	isLegacyPayload := !d.FosterEnabled &&
+		strings.TrimSpace(d.FosterTitle) == "" &&
+		strings.TrimSpace(d.FosterBadge) == "" &&
+		strings.TrimSpace(d.FosterNavLabel) == ""
+	if isLegacyPayload {
+		d.FosterEnabled = true
+	}
+	if strings.TrimSpace(d.FosterNavLabel) == "" {
+		d.FosterNavLabel = def.FosterNavLabel
+	}
+	if strings.TrimSpace(d.FosterBadge) == "" {
+		d.FosterBadge = def.FosterBadge
+	}
+	if strings.TrimSpace(d.FosterTitle) == "" {
+		d.FosterTitle = def.FosterTitle
+	}
+	if strings.TrimSpace(d.FosterSubtitle) == "" {
+		d.FosterSubtitle = def.FosterSubtitle
+	}
+	if strings.TrimSpace(d.FosterButtonText) == "" {
+		d.FosterButtonText = def.FosterButtonText
+	}
+
+	cleanedFeatures := make(FosterFeatureSlice, 0, len(d.FosterFeatures))
+	for _, f := range d.FosterFeatures {
+		t := strings.TrimSpace(f.Title)
+		desc := strings.TrimSpace(f.Desc)
+		if t != "" || desc != "" {
+			cleanedFeatures = append(cleanedFeatures, FosterFeatureItem{Title: t, Desc: desc})
+		}
+	}
+	if len(cleanedFeatures) == 0 {
+		cleanedFeatures = DefaultFosterFeatures()
+	}
+	d.FosterFeatures = cleanedFeatures
 }
 
 type Category struct {

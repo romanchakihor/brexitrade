@@ -7,7 +7,8 @@
 		calculateProductPricing,
 		createFallbackSvg,
 		formatUAH,
-		normalizePhone
+		getEffectiveContactPhones,
+		getEffectiveFosterFeatures
 	} from '$lib/utils.js';
 
 	let {
@@ -34,7 +35,9 @@
 	let d = $derived({ ...DEFAULT_SITE_DESIGN, ...(siteDesign || {}) });
 	let theme = $derived(ACCENT_THEMES[d.accentTheme] || ACCENT_THEMES.emerald);
 	let bgInfo = $derived(STORE_BG_THEMES[d.storeBgTheme] || STORE_BG_THEMES.slate);
-	let cleanTelHref = $derived('tel:' + normalizePhone(d.contactPhone || '+380675552480'));
+	let contactPhonesList = $derived(getEffectiveContactPhones(d));
+	let fosterFeaturesList = $derived(getEffectiveFosterFeatures(d));
+	let showFosterSection = $derived(d.fosterEnabled !== false);
 
 	let heroTitleClass = $derived(
 		d.heroTitleScale === 'compact'
@@ -166,11 +169,16 @@
 					Роздріб та B2B опт для офісів і системних адміністраторів
 				</span>
 			</div>
-			<div class="flex items-center gap-4 ml-auto">
-				<a href={cleanTelHref} class="hover:text-white transition flex items-center gap-1">
-					<Icon name="phone-call" class="w-3.5 h-3.5 text-emerald-400" />
-					<span>{d.contactPhone}</span>
-				</a>
+			<div class="flex flex-wrap items-center gap-x-4 gap-y-1 ml-auto">
+				{#each contactPhonesList as ph}
+					<a href={ph.href} class="hover:text-white transition inline-flex items-center gap-1">
+						<Icon name="phone-call" class="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+						<span class="font-medium text-slate-200">{ph.phone}</span>
+						{#if ph.label}
+							<span class="text-[10px] text-slate-400">({ph.label})</span>
+						{/if}
+					</a>
+				{/each}
 				<span class="hidden sm:inline text-slate-500">Пн–Сб: 09:00–19:00</span>
 			</div>
 		</div>
@@ -240,13 +248,15 @@
 				<div class="order-2 lg:order-3 flex items-center gap-2 sm:gap-5 shrink-0">
 					<nav class="hidden xl:flex items-center gap-5 text-sm font-medium text-slate-300">
 						<a href="#aboutSection" class="hover:text-emerald-400 transition">Про компанію</a>
-						<a
-							href="#fosterSection"
-							class="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-bold transition"
-						>
-							<Icon name="snowflake" class="w-3.5 h-3.5" />
-							<span>Foster UK</span>
-						</a>
+						{#if showFosterSection}
+							<a
+								href="#fosterSection"
+								class="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-bold transition"
+							>
+								<Icon name="snowflake" class="w-3.5 h-3.5" />
+								<span>{d.fosterNavLabel || 'Foster UK'}</span>
+							</a>
+						{/if}
 						<a href="#catalogSection" class="hover:text-emerald-400 transition">Каталог</a>
 						<a href="#b2bSection" class="hover:text-emerald-400 transition">Опт B2B</a>
 						<a href="#testingSection" class="hover:text-emerald-400 transition">Гарантія</a>
@@ -301,14 +311,16 @@
 						onclick={() => (mobileNavOpen = false)}
 						class="hover:text-emerald-400 py-1">Про компанію</a
 					>
-					<a
-						href="#fosterSection"
-						onclick={() => (mobileNavOpen = false)}
-						class="text-cyan-300 hover:text-cyan-200 font-bold py-1 flex items-center gap-1"
-					>
-						<Icon name="snowflake" class="w-3.5 h-3.5" />
-						<span>Холодильники Foster UK</span>
-					</a>
+					{#if showFosterSection}
+						<a
+							href="#fosterSection"
+							onclick={() => (mobileNavOpen = false)}
+							class="text-cyan-300 hover:text-cyan-200 font-bold py-1 flex items-center gap-1"
+						>
+							<Icon name="snowflake" class="w-3.5 h-3.5" />
+							<span>{d.fosterNavLabel || 'Foster UK'}</span>
+						</a>
+					{/if}
 					<a
 						href="#catalogSection"
 						onclick={() => (mobileNavOpen = false)}
@@ -504,6 +516,7 @@
 	</section>
 
 	<!-- СПЕЦІАЛЬНИЙ РОЗДІЛ: ПРОМИСЛОВІ ХОЛОДИЛЬНИКИ FOSTER (UK) -->
+	{#if showFosterSection}
 	<section
 		id="fosterSection"
 		class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950 text-white border-b border-cyan-900/60"
@@ -516,20 +529,16 @@
 					<div
 						class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-extrabold tracking-wide"
 					>
-						<Icon name="snowflake" class="w-4 h-4 text-cyan-300" />
-						<span>FOSTER REFRIGERATOR • MADE IN BRITAIN (KING'S LYNN, UK)</span>
+						<Icon name="snowflake" class="w-4 h-4 text-cyan-300 shrink-0" />
+						<span>{d.fosterBadge}</span>
 					</div>
 
 					<h2 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight">
-						Промислові холодильники та морозильні шафи <span class="text-cyan-300">FOSTER</span>
+						{d.fosterTitle}
 					</h2>
 
 					<p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-						Прямий імпорт професійного холодильного обладнання <strong>Foster EcoPro G2</strong> з
-						Великої Британії для ресторанів, супермаркетів, пекарень, dark kitchen та харчових
-						виробництв. Харчова нержавіюча сталь <strong>AISI 304</strong>, стандарт
-						<strong>Gastronorm GN 2/1 та GN 1/1</strong>, екологічний холодоагент
-						<strong>R290</strong> та робота в гарячих цехах до <strong>+43°C</strong>.
+						{d.fosterSubtitle}
 					</p>
 
 					<div class="flex flex-wrap items-center gap-2.5 pt-1">
@@ -542,7 +551,7 @@
 							class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-cyan-500/20 transition"
 						>
 							<Icon name="snowflake" class="w-4 h-4" />
-							<span>Відкрити всі моделі Foster у каталозі ({fosterProducts.length})</span>
+							<span>{d.fosterButtonText || 'Відкрити всі моделі Foster у каталозі'} ({fosterProducts.length})</span>
 						</button>
 
 						{#each fosterCategory?.subcategories || ['Холодильні шафи Foster EcoPro', 'Морозильні шафи Foster', 'Холодильні столи Гастронорм'] as fSub}
@@ -561,30 +570,14 @@
 				</div>
 
 				<div class="lg:col-span-5 grid grid-cols-2 gap-3">
-					<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
-						<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">+1°C / -21°C</div>
-						<div class="text-xs text-slate-300 mt-1 leading-snug">
-							Середньотемпературні та морозильні шафи EcoPro G2
+					{#each fosterFeaturesList as feat}
+						<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
+							<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">{feat.title}</div>
+							<div class="text-xs text-slate-300 mt-1 leading-snug">
+								{feat.desc}
+							</div>
 						</div>
-					</div>
-					<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
-						<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">AISI 304</div>
-						<div class="text-xs text-slate-300 mt-1 leading-snug">
-							Харчова нержавіюча сталь та стандарт GN 2/1 і GN 1/1
-						</div>
-					</div>
-					<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
-						<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">24 год тест</div>
-						<div class="text-xs text-slate-300 mt-1 leading-snug">
-							Перевірка тиску R290, відтайки та нові ущільнювачі дверей
-						</div>
-					</div>
-					<div class="p-4 rounded-2xl bg-white/5 border border-cyan-400/20 backdrop-blur-sm">
-						<div class="text-cyan-300 font-extrabold text-lg sm:text-xl">Опт HoReCa</div>
-						<div class="text-xs text-slate-300 mt-1 leading-snug">
-							Спецціни від 3 та 5 одиниць для мереж і ресторанів
-						</div>
-					</div>
+					{/each}
 				</div>
 			</div>
 
@@ -666,6 +659,7 @@
 			{/if}
 		</div>
 	</section>
+	{/if}
 
 	<!-- ГОЛОВНИЙ КАТАЛОГ ІНТЕРНЕТ-МАГАЗИНУ -->
 	<main id="catalogSection" class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1">
@@ -1128,12 +1122,19 @@
 							<Icon name="map-pin" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
 							<span>{d.contactAddress}</span>
 						</li>
-						<li class="flex items-center gap-2">
-							<Icon name="phone" class="w-4 h-4 text-emerald-400 shrink-0" />
-							<a href={cleanTelHref} class="text-white font-semibold hover:text-emerald-400"
-								>{d.contactPhone}</a
-							>
-						</li>
+						{#each contactPhonesList as ph}
+							<li class="flex items-start gap-2">
+								<Icon name="phone" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+								<div>
+									<a href={ph.href} class="text-white font-semibold hover:text-emerald-400"
+										>{ph.phone}</a
+									>
+									{#if ph.label}
+										<span class="text-slate-400 text-[11px] ml-1">— {ph.label}</span>
+									{/if}
+								</div>
+							</li>
+						{/each}
 						<li class="flex items-center gap-2">
 							<Icon name="mail" class="w-4 h-4 text-emerald-400 shrink-0" />
 							<span>{d.contactEmail}</span>

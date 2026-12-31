@@ -135,8 +135,11 @@ func (s *Server) getSiteDesign(ctx context.Context) (models.SiteDesign, error) {
 	var d models.SiteDesign
 	err := s.DB.GetContext(ctx, &d, `SELECT * FROM site_design WHERE id = 1`)
 	if err != nil {
-		return models.DefaultSiteDesign(), nil
+		def := models.DefaultSiteDesign()
+		models.NormalizeSiteDesign(&def)
+		return def, nil
 	}
+	models.NormalizeSiteDesign(&d)
 	return d, nil
 }
 

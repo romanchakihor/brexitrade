@@ -128,6 +128,7 @@ func (s *Server) HandleAdminExportBackup(w http.ResponseWriter, r *http.Request)
 	if err := tx.GetContext(ctx, &design, `SELECT * FROM site_design WHERE id = 1`); err != nil {
 		design = models.DefaultSiteDesign()
 	}
+	models.NormalizeSiteDesign(&design)
 
 	cats := make([]models.Category, 0)
 	if err := tx.SelectContext(ctx, &cats, `SELECT * FROM categories ORDER BY sort_order ASC, created_at ASC`); err != nil {
@@ -279,41 +280,25 @@ func (s *Server) HandleAdminRestoreBackup(w http.ResponseWriter, r *http.Request
 
 	// 1. Restore site_design
 	d := payload.Data.SiteDesign
-	def := models.DefaultSiteDesign()
-	if strings.TrimSpace(d.HeroTitle) == "" {
-		d.HeroTitle = def.HeroTitle
-	}
-	if strings.TrimSpace(d.FontFamily) == "" {
-		d.FontFamily = def.FontFamily
-	}
-	if strings.TrimSpace(d.BaseFontSize) == "" {
-		d.BaseFontSize = def.BaseFontSize
-	}
-	if strings.TrimSpace(d.HeroTitleScale) == "" {
-		d.HeroTitleScale = def.HeroTitleScale
-	}
-	if strings.TrimSpace(d.AccentTheme) == "" {
-		d.AccentTheme = def.AccentTheme
-	}
-	if strings.TrimSpace(d.StoreBgTheme) == "" {
-		d.StoreBgTheme = def.StoreBgTheme
-	}
-	if d.HeroOverlayOpacity < 0.1 || d.HeroOverlayOpacity > 1.0 {
-		d.HeroOverlayOpacity = 0.84
-	}
+	models.NormalizeSiteDesign(&d)
 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO site_design (
 			id, hero_badge, hero_title, hero_subtitle, company_about, catalog_title,
-			contact_phone, contact_email, contact_address, font_family, base_font_size,
-			hero_title_scale, hero_bg_image, hero_overlay_opacity, accent_theme, store_bg_theme, updated_at
+			contact_phone, contact_phones, contact_email, contact_address,
+			foster_enabled, foster_nav_label, foster_badge, foster_title, foster_subtitle, foster_button_text, foster_features,
+			font_family, base_font_size, hero_title_scale, hero_bg_image, hero_overlay_opacity, accent_theme, store_bg_theme, updated_at
 		) VALUES (
-			1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW()
+			1, $1, $2, $3, $4, $5,
+			$6, $7, $8, $9,
+			$10, $11, $12, $13, $14, $15, $16,
+			$17, $18, $19, $20, $21, $22, $23, NOW()
 		)
 	`,
 		d.HeroBadge, d.HeroTitle, d.HeroSubtitle, d.CompanyAbout, d.CatalogTitle,
-		d.ContactPhone, d.ContactEmail, d.ContactAddress, d.FontFamily, d.BaseFontSize,
-		d.HeroTitleScale, d.HeroBgImage, d.HeroOverlayOpacity, d.AccentTheme, d.StoreBgTheme,
+		d.ContactPhone, d.ContactPhones, d.ContactEmail, d.ContactAddress,
+		d.FosterEnabled, d.FosterNavLabel, d.FosterBadge, d.FosterTitle, d.FosterSubtitle, d.FosterButtonText, d.FosterFeatures,
+		d.FontFamily, d.BaseFontSize, d.HeroTitleScale, d.HeroBgImage, d.HeroOverlayOpacity, d.AccentTheme, d.StoreBgTheme,
 	)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Помилка відновлення дизайну вітрини: "+err.Error())

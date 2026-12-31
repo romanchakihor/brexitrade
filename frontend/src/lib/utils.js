@@ -1,14 +1,42 @@
+export const DEFAULT_FOSTER_FEATURES = [
+	{
+		title: '+1°C / -21°C',
+		desc: 'Середньотемпературні та морозильні шафи EcoPro G2'
+	},
+	{
+		title: 'AISI 304',
+		desc: 'Харчова нержавіюча сталь та стандарт GN 2/1 і GN 1/1'
+	},
+	{
+		title: '24 год тест',
+		desc: 'Перевірка тиску R290, відтайки та нові ущільнювачі дверей'
+	},
+	{
+		title: 'Опт HoReCa',
+		desc: 'Спецціни від 3 та 5 одиниць для мереж і ресторанів'
+	}
+];
+
 export const DEFAULT_SITE_DESIGN = {
 	heroBadge: 'Прямі поставки з Великої Британії та ЄС • Склад в Україні',
 	heroTitle: 'Професійна IT-техніка, сервери та побутові прилади з Британії і Європи',
 	heroSubtitle:
-		'Компанія «БРЕКЗІТ ТРЕЙД» — прямі поставки вживаної (пост-лізингової) та нової техніки з Великої Британії та Європи (Dell, ThinkPad, HP, Cisco, MikroTik, DeLonghi, Dyson). Кожен пристрій проходить інженерний стрес-тест і отримує Паспорт тестування та гарантію.',
+		'Компанія «БРЕКЗІТ ТРЕЙД» — прямі поставки вживаної (пост-лізингової) та нової техніки з Великої Британії та Європи (Dell, ThinkPad, HP, Cisco, MikroTik, DeLonghi, Dyson, Foster). Кожен пристрій проходить інженерний стрес-тест і отримує Паспорт тестування та гарантію.',
 	companyAbout:
-		'«БРЕКЗІТ ТРЕЙД» спеціалізується на прямому імпорті пост-лізингового парку IT-обладнання великих британських та європейських компаній, а також продажу нового мережевого устаткування. У нашому сервісному центрі кожен ноутбук, сервер, PoE-комутатор чи кавомашина проходить повну діагностику, чистку та тестування під навантаженням.',
+		'«БРЕКЗІТ ТРЕЙД» спеціалізується на прямому імпорті пост-лізингового парку IT-обладнання та промислового холодильного устаткування великих британських і європейських компаній, а також продажу нового мережевого устаткування. У нашому сервісному центрі кожен ноутбук, сервер, PoE-комутатор, холодильник Foster чи кавомашина проходить повну діагностику, чистку та тестування під навантаженням.',
 	catalogTitle: 'Каталог обладнання та техніки',
 	contactPhone: '+38 (067) 555-24-80',
+	contactPhones: [{ phone: '+38 (067) 555-24-80', label: 'Відділ продажів' }],
 	contactEmail: 'sales@brexitrade.ua',
 	contactAddress: 'Україна, м. Львів / Київська кільцева, логістичний хаб «БРЕКЗІТ ТРЕЙД»',
+	fosterEnabled: true,
+	fosterNavLabel: 'Foster UK',
+	fosterBadge: "FOSTER REFRIGERATOR • MADE IN BRITAIN (KING'S LYNN, UK)",
+	fosterTitle: 'Промислові холодильники та морозильні шафи FOSTER',
+	fosterSubtitle:
+		'Прямий імпорт професійного холодильного обладнання Foster EcoPro G2 з Великої Британії для ресторанів, супермаркетів, пекарень, dark kitchen та харчових виробництв. Харчова нержавіюча сталь AISI 304, стандарт Gastronorm GN 2/1 та GN 1/1, екологічний холодоагент R290 та робота в гарячих цехах до +43°C.',
+	fosterButtonText: 'Відкрити всі моделі Foster у каталозі',
+	fosterFeatures: DEFAULT_FOSTER_FEATURES,
 	fontFamily: 'Inter',
 	baseFontSize: '16',
 	heroTitleScale: 'normal',
@@ -108,6 +136,37 @@ export function formatUAH(num) {
 
 export function normalizePhone(phone) {
 	return String(phone || '').replace(/[^\d+]/g, '');
+}
+
+export function getEffectiveContactPhones(design) {
+	const list = Array.isArray(design?.contactPhones) ? design.contactPhones : [];
+	const cleaned = list
+		.map((item) => {
+			if (typeof item === 'string') {
+				const ph = item.trim();
+				return ph ? { phone: ph, label: '', href: 'tel:' + normalizePhone(ph) } : null;
+			}
+			const ph = String(item?.phone || '').trim();
+			const lbl = String(item?.label || '').trim();
+			return ph ? { phone: ph, label: lbl, href: 'tel:' + normalizePhone(ph) } : null;
+		})
+		.filter(Boolean);
+
+	if (cleaned.length > 0) return cleaned;
+
+	const fallback = String(design?.contactPhone || DEFAULT_SITE_DESIGN.contactPhone).trim();
+	return [{ phone: fallback, label: '', href: 'tel:' + normalizePhone(fallback) }];
+}
+
+export function getEffectiveFosterFeatures(design) {
+	const list = Array.isArray(design?.fosterFeatures) ? design.fosterFeatures : [];
+	const cleaned = list
+		.map((f) => ({
+			title: String(f?.title || '').trim(),
+			desc: String(f?.desc || '').trim()
+		}))
+		.filter((f) => f.title || f.desc);
+	return cleaned.length > 0 ? cleaned : DEFAULT_FOSTER_FEATURES.map((f) => ({ ...f }));
 }
 
 export function formatDateTimeUA(isoStr) {
