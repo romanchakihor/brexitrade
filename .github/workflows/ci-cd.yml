@@ -340,7 +340,7 @@ jobs:
               $DOCKER_CMD run --rm \
                 -v "${HOMESHARE_DIR}:/homeshare:z" \
                 -v "${LEGACY_HOMESHARE}:/legacy:z" \
-                alpine:3.20 sh -c 'chmod 0777 /homeshare && cp -rn /legacy/. /homeshare/ 2>/dev/null || true && chmod -R a+rwX /homeshare 2>/dev/null || true'
+                alpine:3.20 sh -c 'chmod 0777 /homeshare; for f in /legacy/*; do [ -e "$f" ] || continue; b=$(basename "$f"); [ -e "/homeshare/$b" ] || cp -a "$f" "/homeshare/$b"; done; chmod -R a+rwX /homeshare 2>/dev/null || true'
             else
               HOMESHARE_DIR="$LEGACY_HOMESHARE"
             fi
