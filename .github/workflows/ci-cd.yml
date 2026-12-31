@@ -284,9 +284,42 @@ jobs:
               git checkout -f -B main origin/main
             fi
 
-            if [ -f .env ]; then
-              sed -i -E 's/^[[:space:]]*(BACKEND_PORT|PORT)[[:space:]]*=[[:space:]]*["'\'']?8080["'\'']?[[:space:]]*$/\1=9000/' .env || true
+            if [ ! -f .env ]; then
+              cp .env.example .env
+              chmod 600 .env
             fi
+            sed -i -E 's/^[[:space:]]*(BACKEND_PORT|PORT)[[:space:]]*=[[:space:]]*["'\'']?8080["'\'']?[[:space:]]*$/\1=9000/' .env || true
+            if grep -qE '^[[:space:]]*TOKEN_SECRET=(CHANGE_ME|$)' .env 2>/dev/null; then
+              RAND_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+              sed -i -E "s|^[[:space:]]*TOKEN_SECRET=.*$|TOKEN_SECRET=${RAND_SECRET}|" .env || true
+            fi
+
+            read_env_val() {
+              grep -E "^[[:space:]]*$1=" .env 2>/dev/null | tail -n1 | cut -d= -f2- | tr -d '\r' | sed -E "s/^[[:space:]]*//; s/[[:space:]]*$//; s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/" || true
+            }
+            PG_USER="$(read_env_val POSTGRES_USER)"
+            PG_PASS="$(read_env_val POSTGRES_PASSWORD)"
+            PG_DB="$(read_env_val POSTGRES_DB)"
+            PG_USER="${PG_USER:-brexitrade}"
+            PG_PASS="${PG_PASS:-brexitrade}"
+            PG_DB="${PG_DB:-brexitrade}"
+
+            $COMPOSE_CMD up -d postgres
+            for i in $(seq 1 20); do
+              if $DOCKER_CMD exec brexitrade-postgres pg_isready -q >/dev/null 2>&1; then
+                break
+              fi
+              sleep 1
+            done
+
+            INIT_SUPER=$($DOCKER_CMD exec brexitrade-postgres sh -c 'printf "%s" "${POSTGRES_USER:-postgres}"' 2>/dev/null || printf "brexitrade")
+            {
+              echo "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'pguser') THEN format('ALTER ROLE %I WITH LOGIN SUPERUSER PASSWORD %L', :'pguser', :'pgpass') ELSE format('CREATE ROLE %I WITH LOGIN SUPERUSER PASSWORD %L', :'pguser', :'pgpass') END"
+              echo '\gexec'
+              echo "SELECT format('CREATE DATABASE %I OWNER %I', :'pgdb', :'pguser') WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'pgdb')"
+              echo '\gexec'
+            } | $DOCKER_CMD exec -i brexitrade-postgres psql -v ON_ERROR_STOP=1 -U "$INIT_SUPER" -d template1 \
+                -v pguser="$PG_USER" -v pgpass="$PG_PASS" -v pgdb="$PG_DB" >/dev/null
 
             $DOCKER_CMD rm -f brexitrade-backend brexitrade-frontend >/dev/null 2>&1 || true
 
