@@ -94,6 +94,9 @@ func ExtractTokenFromRequest(r *http.Request) string {
 	if c, err := r.Cookie(SessionCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
 		return strings.TrimSpace(c.Value)
 	}
+	if qTok := strings.TrimSpace(r.URL.Query().Get("token")); qTok != "" {
+		return qTok
+	}
 	return ""
 }
 

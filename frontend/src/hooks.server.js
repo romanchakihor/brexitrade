@@ -9,6 +9,7 @@ export async function handle({ event, resolve }) {
 		const headers = new Headers(event.request.headers);
 		headers.delete('host');
 		headers.delete('connection');
+		headers.set('accept-encoding', 'identity');
 		if (!headers.has('x-forwarded-for')) {
 			try {
 				headers.set('x-forwarded-for', event.getClientAddress());
@@ -17,14 +18,16 @@ export async function handle({ event, resolve }) {
 			}
 		}
 
-		/** @type {RequestInit} */
+		/** @type {RequestInit & { duplex?: 'half' }} */
 		const init = {
 			method: event.request.method,
-			headers
+			headers,
+			signal: event.request.signal
 		};
 
-		if (event.request.method !== 'GET' && event.request.method !== 'HEAD') {
-			init.body = await event.request.arrayBuffer();
+		if (event.request.method !== 'GET' && event.request.method !== 'HEAD' && event.request.body) {
+			init.body = event.request.body;
+			init.duplex = 'half';
 		}
 
 		try {

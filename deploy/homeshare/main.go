@@ -515,7 +515,7 @@ var uiTmpl = template.Must(template.New("ui").Parse(`<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Домашня папка — Спільне сховище Wi-Fi</title>
+<title>Домашня папка — Спільне сховище файлів</title>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -579,8 +579,8 @@ var uiTmpl = template.Must(template.New("ui").Parse(`<!DOCTYPE html>
       <div class="brand">
         <div class="brand-badge">📂</div>
         <div>
-          <h1>Домашня папка (Wi-Fi мережа)</h1>
-          <p>Спільне сховище файлів для телефонів та ноутбуків у домашній мережі</p>
+          <h1>Домашня папка</h1>
+          <p>Спільне сховище файлів на домашньому сервері</p>
         </div>
       </div>
       <div class="disk-pill" id="diskInfo">Завантаження...</div>

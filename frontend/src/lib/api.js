@@ -236,5 +236,62 @@ export const api = {
 			statusScope: statusScope || 'active'
 		});
 		return apiFetch(`/api/admin/analytics?${params.toString()}`);
+	},
+
+	// HomeShare Cloud Folder (multi-GB chunked upload + streaming download from anywhere)
+	homeShareList: (dir = '') =>
+		apiFetch(`/api/admin/homeshare/list?dir=${encodeURIComponent(dir)}`),
+	homeShareMkdir: (dir, name) =>
+		apiFetch('/api/admin/homeshare/mkdir', {
+			method: 'POST',
+			body: JSON.stringify({ dir, name })
+		}),
+	homeShareRename: (path, newName) =>
+		apiFetch('/api/admin/homeshare/rename', {
+			method: 'POST',
+			body: JSON.stringify({ path, newName })
+		}),
+	homeShareDelete: (path) =>
+		apiFetch('/api/admin/homeshare/delete', {
+			method: 'POST',
+			body: JSON.stringify({ path })
+		}),
+	homeShareUploadInit: (dir, fileName, totalSize) =>
+		apiFetch('/api/admin/homeshare/upload/init', {
+			method: 'POST',
+			body: JSON.stringify({ dir, fileName, totalSize })
+		}),
+	homeShareUploadChunk: (uploadId, offset, blob, signal) =>
+		apiFetch(
+			`/api/admin/homeshare/upload/chunk?id=${encodeURIComponent(uploadId)}&offset=${offset}`,
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/octet-stream' },
+				body: blob,
+				signal
+			}
+		),
+	homeShareUploadComplete: (uploadId) =>
+		apiFetch('/api/admin/homeshare/upload/complete', {
+			method: 'POST',
+			body: JSON.stringify({ uploadId })
+		}),
+	homeShareUploadAbort: (uploadId) =>
+		apiFetch('/api/admin/homeshare/upload/abort', {
+			method: 'POST',
+			body: JSON.stringify({ uploadId })
+		}),
+	getHomeShareDownloadUrl: (path, inline = false) => {
+		const params = new URLSearchParams({ path });
+		if (inline) params.set('inline', '1');
+		const tok = getAdminToken();
+		if (tok) params.set('token', tok);
+		return `/api/admin/homeshare/download?${params.toString()}`;
+	},
+	getHomeShareZipUrl: (dir = '') => {
+		const params = new URLSearchParams({ dir });
+		const tok = getAdminToken();
+		if (tok) params.set('token', tok);
+		return `/api/admin/homeshare/zip?${params.toString()}`;
 	}
 };

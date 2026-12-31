@@ -18,6 +18,7 @@ const (
 	PermDesignManage     = "design_manage"
 	PermAnalyticsView    = "analytics_view"
 	PermUsersManage      = "users_manage"
+	PermHomeShareManage  = "homeshare_manage"
 )
 
 func AllPermissions() StringSlice {
@@ -30,6 +31,7 @@ func AllPermissions() StringSlice {
 		PermDesignManage,
 		PermAnalyticsView,
 		PermUsersManage,
+		PermHomeShareManage,
 	}
 }
 
@@ -43,6 +45,7 @@ func SanitizePermissions(perms []string) StringSlice {
 		PermDesignManage:     true,
 		PermAnalyticsView:    true,
 		PermUsersManage:      true,
+		PermHomeShareManage:  true,
 	}
 	seen := make(map[string]bool, len(perms))
 	out := make(StringSlice, 0, len(perms))

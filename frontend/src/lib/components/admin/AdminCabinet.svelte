@@ -7,10 +7,11 @@
 	import DesignTab from './DesignTab.svelte';
 	import AnalyticsTab from './AnalyticsTab.svelte';
 	import UsersTab from './UsersTab.svelte';
+	import HomeShareTab from './HomeShareTab.svelte';
 	import BackupRestoreModal from './BackupRestoreModal.svelte';
 	import ChangePasswordModal from './ChangePasswordModal.svelte';
 	import { api } from '$lib/api.js';
-	import { PERMISSIONS, hasPerm } from '$lib/permissions.js';
+	import { PERMISSIONS, canAccessHomeShare, hasPerm } from '$lib/permissions.js';
 	import { showToast } from '$lib/stores/toast.js';
 	import {
 		DEFAULT_SITE_DESIGN,
@@ -32,8 +33,6 @@
 	let orders = $state([]);
 	let customers = $state([]);
 	let users = $state([]);
-	let homeShare = $state(null);
-	let homeShareModalOpen = $state(false);
 	let highlightCustomerId = $state(null);
 
 	// Shared quick dialogs used across ProductsTab and AnalyticsTab
@@ -56,6 +55,7 @@
 	let canDesign = $derived(hasPerm(currentUser, PERMISSIONS.DESIGN_MANAGE));
 	let canAnalytics = $derived(hasPerm(currentUser, PERMISSIONS.ANALYTICS_VIEW));
 	let canUsers = $derived(hasPerm(currentUser, PERMISSIONS.USERS_MANAGE));
+	let canHomeShare = $derived(canAccessHomeShare(currentUser));
 
 	let allowedTabs = $derived.by(() => {
 		const list = [];
@@ -66,6 +66,7 @@
 		if (canDesign) list.push('design');
 		if (canAnalytics) list.push('analytics');
 		if (canUsers) list.push('users');
+		if (canHomeShare) list.push('homeshare');
 		return list;
 	});
 
@@ -91,7 +92,6 @@
 			orders = data.orders || [];
 			customers = data.customers || [];
 			users = data.users || [];
-			homeShare = data.homeShare || null;
 			await onStorefrontSync?.();
 		} catch (err) {
 			showToast(err.message || 'Помилка завантаження даних адміністратора', 'error');
@@ -216,15 +216,20 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2">
-				<button
-					type="button"
-					onclick={() => (homeShareModalOpen = true)}
-					class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-400/40 text-xs font-bold text-cyan-200 transition"
-					title="Спільна домашня папка Wi-Fi (для телефонів та ноутбуків)"
-				>
-					<Icon name="folder" class="w-3.5 h-3.5 text-cyan-300" />
-					Домашня папка (Wi-Fi)
-				</button>
+				{#if canHomeShare}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'homeshare')}
+						class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold transition {activeTab ===
+						'homeshare'
+							? 'bg-cyan-500 border-cyan-400 text-slate-950 shadow-sm'
+							: 'bg-cyan-600/20 hover:bg-cyan-600/35 border-cyan-400/40 text-cyan-200'}"
+						title="Відкрити спільне файлове сховище Домашня папка"
+					>
+						<Icon name="folder" class="w-3.5 h-3.5 {activeTab === 'homeshare' ? 'text-slate-950' : 'text-cyan-300'}" />
+						Домашня папка
+					</button>
+				{/if}
 
 				<button
 					type="button"
@@ -374,6 +379,19 @@
 						>
 					</button>
 				{/if}
+
+				{#if canHomeShare}
+					<button
+						type="button"
+						onclick={() => (activeTab = 'homeshare')}
+						class="px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 {activeTab ===
+						'homeshare'
+							? 'bg-cyan-500 text-slate-950 font-extrabold shadow-sm'
+							: 'text-cyan-200 hover:bg-slate-800'}"
+					>
+						<span>📂 Домашня папка</span>
+					</button>
+				{/if}
 			</div>
 		</div>
 	</header>
@@ -429,6 +447,8 @@
 			/>
 		{:else if activeTab === 'users' && canUsers}
 			<UsersTab {users} {currentUser} onRefresh={loadBootstrap} />
+		{:else if activeTab === 'homeshare' && canHomeShare}
+			<HomeShareTab />
 		{:else}
 			<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-600">
 				Ваш обліковий запис не має призначених розділів. Зверніться до головного адміністратора.
@@ -608,115 +628,3 @@
 	{currentUser}
 	onClose={() => (changePassModalOpen = false)}
 />
-
-{#if homeShareModalOpen}
-	{@const lanIp = homeShare?.lanIp || '192.168.X.X'}
-	{@const webUrl = homeShare?.webUrl || `http://${lanIp}:${homeShare?.webPort || '8088'}`}
-	{@const smbWin = homeShare?.smbWin || `\\\\${lanIp}\\HomeShare`}
-	{@const smbUnix = homeShare?.smbUnix || `smb://${lanIp}/HomeShare`}
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		onclick={(e) => {
-			if (e.target === e.currentTarget) homeShareModalOpen = false;
-		}}
-		class="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-	>
-		<div
-			class="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200 text-xs"
-		>
-			<div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
-				<div class="flex items-center gap-2.5">
-					<div
-						class="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center"
-					>
-						<Icon name="folder" class="w-5 h-5" />
-					</div>
-					<div>
-						<h3 class="font-extrabold text-sm">📂 Домашня спільна папка (Wi-Fi / LAN)</h3>
-						<p class="text-[11px] text-slate-400">
-							Доступна лише пристроям, підключеним до вашої домашньої мережі
-						</p>
-					</div>
-				</div>
-				<button
-					type="button"
-					onclick={() => (homeShareModalOpen = false)}
-					class="text-slate-400 hover:text-white font-bold text-sm"
-				>
-					✕
-				</button>
-			</div>
-
-			<div class="p-5 space-y-4">
-				<div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
-					<div class="font-extrabold text-emerald-950 text-xs">
-						📱 1. З мобільного телефона (Android / iPhone) або будь-якого браузера:
-					</div>
-					<p class="text-slate-600 leading-relaxed">
-						Підключіться до домашнього Wi-Fi та відкрийте у браузері телефона або ноутбука:
-					</p>
-					<div class="flex flex-wrap items-center gap-2">
-						<code
-							class="px-3 py-2 rounded-xl bg-slate-900 text-emerald-400 font-mono font-bold text-xs select-all"
-							>{webUrl}</code
-						>
-						{#if homeShare?.enabled}
-							<a
-								href={webUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold transition"
-							>
-								Відкрити папку ↗
-							</a>
-						{/if}
-					</div>
-				</div>
-
-				<div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-					<div class="font-extrabold text-slate-900 text-xs">
-						💻 2. Як мережева папка у Провіднику на ноутбуці (Windows 10 / 11):
-					</div>
-					<p class="text-slate-600">Вставте в адресний рядок Провідника Windows і натисніть Enter:</p>
-					<code
-						class="inline-block px-3 py-1.5 rounded-xl bg-slate-900 text-cyan-300 font-mono font-bold text-xs select-all"
-						>{smbWin}</code
-					>
-					<div class="text-[11px] text-slate-500 pt-0.5">
-						Якщо Windows 11 запитає логін і пароль мережі — введіть логін:
-						<strong class="text-slate-800">home</strong> та пароль:
-						<strong class="text-slate-800">home</strong> (і поставте галочку «Запам'ятати»).
-					</div>
-				</div>
-
-				<div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-					<div class="font-extrabold text-slate-900 text-xs">
-						🍏 3. У додатку «Файли» на iPhone / iPad, macOS Finder або Android SMB:
-					</div>
-					<p class="text-slate-600">
-						Оберіть «Під'єднатися до сервера» та введіть адресу:
-					</p>
-					<code
-						class="inline-block px-3 py-1.5 rounded-xl bg-slate-900 text-cyan-300 font-mono font-bold text-xs select-all"
-						>{smbUnix}</code
-					>
-					<div class="text-[11px] text-slate-500 pt-0.5">
-						Тип входу: <strong>Гість (Guest)</strong> або користувач <strong>home</strong> / пароль
-						<strong>home</strong>.
-					</div>
-				</div>
-
-				<div class="flex justify-end pt-1">
-					<button
-						type="button"
-						onclick={() => (homeShareModalOpen = false)}
-						class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold"
-					>
-						Закрити
-					</button>
-				</div>
-			</div>
-		</div>
-	</div>
-{/if}

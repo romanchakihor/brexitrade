@@ -258,7 +258,7 @@
 				</div>
 
 				<div class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
-					<span class="text-[11px] font-bold text-slate-400 mr-1">Активні права доступу ({uPerms.length}/8):</span>
+					<span class="text-[11px] font-bold text-slate-400 mr-1">Активні права доступу ({uPerms.length}/{PERMISSIONS_LIST.length}):</span>
 					{#each PERMISSIONS_LIST as pm}
 						{#if uPerms.includes(pm.id)}
 							<span

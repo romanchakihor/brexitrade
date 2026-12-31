@@ -331,6 +331,15 @@ jobs:
               echo "HOMESHARE_WEB_PORT=8088" >> .env
             fi
 
+            HOMESHARE_DIR="$HOME/HomeShare"
+            mkdir -p "$HOMESHARE_DIR"
+            chmod 0777 "$HOMESHARE_DIR"
+            if grep -qE '^[[:space:]]*HOMESHARE_DIR=' .env 2>/dev/null; then
+              sed -i -E "s|^[[:space:]]*HOMESHARE_DIR=.*|HOMESHARE_DIR=${HOMESHARE_DIR}|" .env || true
+            else
+              echo "HOMESHARE_DIR=${HOMESHARE_DIR}" >> .env
+            fi
+
             read_env_val() {
               grep -E "^[[:space:]]*$1=" .env 2>/dev/null | tail -n1 | cut -d= -f2- | tr -d '\r' | sed -E "s/^[[:space:]]*//; s/[[:space:]]*$//; s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/" || true
             }
@@ -376,9 +385,6 @@ jobs:
             $COMPOSE_CMD ps
 
             # Deploy Home Network Shared Folder (Web :8088 + Samba SMB :445, LAN-only)
-            HOMESHARE_DIR="$HOME/HomeShare"
-            mkdir -p "$HOMESHARE_DIR"
-            chmod 0777 "$HOMESHARE_DIR"
             sed -i 's/\r$//' deploy/homeshare/entrypoint-samba.sh
             chmod +x deploy/homeshare/entrypoint-samba.sh
 

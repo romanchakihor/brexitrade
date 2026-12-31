@@ -18,6 +18,7 @@ type Config struct {
 	AdminInitialPassword string
 	TokenSecret          string
 	AllowedOrigins       string
+	HomeShareDir         string
 	HomeShareLanIP       string
 	HomeShareWebPort     string
 }
@@ -70,6 +71,7 @@ func Load() Config {
 		AdminInitialPassword: initPass,
 		TokenSecret:          secret,
 		AllowedOrigins:       getEnv("ALLOWED_ORIGINS", "*"),
+		HomeShareDir:         getEnv("HOMESHARE_INTERNAL_DIR", getEnv("HOMESHARE_DIR", "./homeshare_data")),
 		HomeShareLanIP:       strings.TrimSpace(os.Getenv("HOMESHARE_LAN_IP")),
 		HomeShareWebPort:     getEnv("HOMESHARE_WEB_PORT", "8088"),
 	}

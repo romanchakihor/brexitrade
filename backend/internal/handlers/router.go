@@ -21,6 +21,7 @@ func (s *Server) Router() http.Handler {
 	canDesign := s.requireAuth(models.PermDesignManage)
 	canAnalytics := s.requireAuth(models.PermAnalyticsView)
 	canUsers := s.requireAuth(models.PermUsersManage)
+	canHomeShare := s.requireAuth(models.PermUsersManage, models.PermHomeShareManage)
 
 	// Public Storefront & Auth endpoints
 	mux.HandleFunc("GET /api/health", s.HandleHealth)
@@ -82,6 +83,18 @@ func (s *Server) Router() http.Handler {
 
 	// Financial Analytics
 	mux.HandleFunc("GET /api/admin/analytics", canAnalytics(s.HandleAdminGetAnalytics))
+
+	// HomeShare Cloud Folder (accessible from anywhere + multi-GB chunked uploads & HTTP Range video streaming)
+	mux.HandleFunc("GET /api/admin/homeshare/list", canHomeShare(s.HandleHomeShareList))
+	mux.HandleFunc("POST /api/admin/homeshare/mkdir", canHomeShare(s.HandleHomeShareMkdir))
+	mux.HandleFunc("POST /api/admin/homeshare/rename", canHomeShare(s.HandleHomeShareRename))
+	mux.HandleFunc("POST /api/admin/homeshare/delete", canHomeShare(s.HandleHomeShareDelete))
+	mux.HandleFunc("POST /api/admin/homeshare/upload/init", canHomeShare(s.HandleHomeShareUploadInit))
+	mux.HandleFunc("POST /api/admin/homeshare/upload/chunk", canHomeShare(s.HandleHomeShareUploadChunk))
+	mux.HandleFunc("POST /api/admin/homeshare/upload/complete", canHomeShare(s.HandleHomeShareUploadComplete))
+	mux.HandleFunc("POST /api/admin/homeshare/upload/abort", canHomeShare(s.HandleHomeShareUploadAbort))
+	mux.HandleFunc("GET /api/admin/homeshare/download", canHomeShare(s.HandleHomeShareDownload))
+	mux.HandleFunc("GET /api/admin/homeshare/zip", canHomeShare(s.HandleHomeShareZip))
 
 	return s.withCORS(withLogging(mux))
 }

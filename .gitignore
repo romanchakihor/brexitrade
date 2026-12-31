@@ -19,6 +19,8 @@ deploy/homeshare/.env
 deploy/homeshare/shared_files/
 deploy/homeshare/homeshare-web
 deploy/homeshare/homeshare-web.exe
+homeshare_data/
+backend/homeshare_data/
 
 # OS & IDE files
 .DS_Store

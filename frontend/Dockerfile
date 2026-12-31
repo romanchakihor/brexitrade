@@ -15,7 +15,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=9000
-ENV BODY_SIZE_LIMIT=50M
+ENV BODY_SIZE_LIMIT=100M
 ENV BACKEND_URL=http://backend:4040
 
 COPY --from=builder /app/build ./build

@@ -1,0 +1,88 @@
+package handlers
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"brexitrade/backend/internal/config"
+)
+
+func TestHomeShareChunkedUploadAndRangeStreaming(t *testing.T) {
+	tmpDir := t.TempDir()
+	srv := &Server{
+		Cfg: config.Config{
+			HomeShareDir: tmpDir,
+		},
+	}
+
+	// 1. Reject path traversal attempts
+	if _, _, _, err := srv.resolveHomeSharePath("../../etc/passwd"); err == nil {
+		t.Fatal("expected path traversal error")
+	}
+
+	// 2. Create subfolder "Фільми"
+	mkdirBody := bytes.NewBufferString(`{"dir":"","name":"Фільми"}`)
+	mkdirRec := httptest.NewRecorder()
+	srv.HandleHomeShareMkdir(mkdirRec, httptest.NewRequest(http.MethodPost, "/api/admin/homeshare/mkdir", mkdirBody))
+	if mkdirRec.Code != http.StatusOK {
+		t.Fatalf("mkdir failed: %d %s", mkdirRec.Code, mkdirRec.Body.String())
+	}
+
+	// 3. Init chunked movie upload (2 chunks)
+	movieData := []byte("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-MOVIE-STREAM-TEST-PAYLOAD")
+	initPayload, _ := json.Marshal(map[string]any{
+		"dir":       "Фільми",
+		"fileName":  "avatar_4k.mp4",
+		"totalSize": len(movieData),
+	})
+	initRec := httptest.NewRecorder()
+	srv.HandleHomeShareUploadInit(initRec, httptest.NewRequest(http.MethodPost, "/api/admin/homeshare/upload/init", bytes.NewReader(initPayload)))
+	if initRec.Code != http.StatusOK {
+		t.Fatalf("upload init failed: %d %s", initRec.Code, initRec.Body.String())
+	}
+	var initResp struct {
+		UploadID string `json:"uploadId"`
+	}
+	if err := json.Unmarshal(initRec.Body.Bytes(), &initResp); err != nil || initResp.UploadID == "" {
+		t.Fatalf("unexpected init response: %v %s", err, initRec.Body.String())
+	}
+
+	// 4. Upload chunk 1 (first 20 bytes) and chunk 2 (remaining bytes)
+	chunk1 := movieData[:20]
+	chunk2 := movieData[20:]
+
+	c1Rec := httptest.NewRecorder()
+	srv.HandleHomeShareUploadChunk(c1Rec, httptest.NewRequest(http.MethodPost, "/api/admin/homeshare/upload/chunk?id="+initResp.UploadID+"&offset=0", bytes.NewReader(chunk1)))
+	if c1Rec.Code != http.StatusOK {
+		t.Fatalf("chunk 1 failed: %d %s", c1Rec.Code, c1Rec.Body.String())
+	}
+
+	c2Rec := httptest.NewRecorder()
+	srv.HandleHomeShareUploadChunk(c2Rec, httptest.NewRequest(http.MethodPost, "/api/admin/homeshare/upload/chunk?id="+initResp.UploadID+"&offset=20", bytes.NewReader(chunk2)))
+	if c2Rec.Code != http.StatusOK {
+		t.Fatalf("chunk 2 failed: %d %s", c2Rec.Code, c2Rec.Body.String())
+	}
+
+	// 5. Complete upload
+	compPayload, _ := json.Marshal(map[string]any{"uploadId": initResp.UploadID})
+	compRec := httptest.NewRecorder()
+	srv.HandleHomeShareUploadComplete(compRec, httptest.NewRequest(http.MethodPost, "/api/admin/homeshare/upload/complete", bytes.NewReader(compPayload)))
+	if compRec.Code != http.StatusOK {
+		t.Fatalf("upload complete failed: %d %s", compRec.Code, compRec.Body.String())
+	}
+
+	// 6. Test HTTP 206 Partial Content Range streaming (essential for seeking in large MP4/MKV movies)
+	dlReq := httptest.NewRequest(http.MethodGet, "/api/admin/homeshare/download?path=%D0%A4%D1%96%D0%BB%D1%8C%D0%BC%D0%B8/avatar_4k.mp4&inline=1", nil)
+	dlReq.Header.Set("Range", "bytes=10-25")
+	dlRec := httptest.NewRecorder()
+	srv.HandleHomeShareDownload(dlRec, dlReq)
+	if dlRec.Code != http.StatusPartialContent {
+		t.Fatalf("expected 206 Partial Content, got %d (%s)", dlRec.Code, dlRec.Body.String())
+	}
+	if got := dlRec.Body.String(); got != string(movieData[10:26]) {
+		t.Fatalf("range mismatch: expected %q, got %q", string(movieData[10:26]), got)
+	}
+}

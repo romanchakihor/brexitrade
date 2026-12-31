@@ -6,7 +6,8 @@ export const PERMISSIONS = {
 	CRM_MANAGE: 'crm_manage',
 	DESIGN_MANAGE: 'design_manage',
 	ANALYTICS_VIEW: 'analytics_view',
-	USERS_MANAGE: 'users_manage'
+	USERS_MANAGE: 'users_manage',
+	HOMESHARE_MANAGE: 'homeshare_manage'
 };
 
 export const PERMISSIONS_LIST = [
@@ -49,6 +50,11 @@ export const PERMISSIONS_LIST = [
 		id: PERMISSIONS.USERS_MANAGE,
 		label: '🛡️ Користувачі, права доступу та Бекап/Відновлення БД',
 		desc: 'Керування адміністраторами/працівниками та резервними копіями PostgreSQL'
+	},
+	{
+		id: PERMISSIONS.HOMESHARE_MANAGE,
+		label: '📂 Домашня папка (файли та фільми звідусіль)',
+		desc: 'Читання, перегляд відео та запис великих файлів у спільну Домашню папку на сервері'
 	}
 ];
 
@@ -93,4 +99,8 @@ export const ROLE_PRESETS = [
 export function hasPerm(user, perm) {
 	if (!user || !Array.isArray(user.permissions)) return false;
 	return user.permissions.includes(perm);
+}
+
+export function canAccessHomeShare(user) {
+	return hasPerm(user, PERMISSIONS.USERS_MANAGE) || hasPerm(user, PERMISSIONS.HOMESHARE_MANAGE);
 }

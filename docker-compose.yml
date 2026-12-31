@@ -39,9 +39,12 @@ services:
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
       TOKEN_SECRET: ${TOKEN_SECRET:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      HOMESHARE_INTERNAL_DIR: "/homeshare"
       HOMESHARE_LAN_IP: ${HOMESHARE_LAN_IP:-}
       HOMESHARE_WEB_PORT: ${HOMESHARE_WEB_PORT:-8088}
       TZ: Europe/Kyiv
+    volumes:
+      - "${HOMESHARE_DIR:-./homeshare_data}:/homeshare:z"
     ports:
       - "${BACKEND_PORT:-4040}:4040"
     healthcheck:
@@ -64,7 +67,7 @@ services:
       HOST: "0.0.0.0"
       PORT: "9000"
       BACKEND_URL: http://backend:4040
-      BODY_SIZE_LIMIT: "50M"
+      BODY_SIZE_LIMIT: "100M"
     ports:
       - "${FRONTEND_PORT:-9000}:9000"
 
