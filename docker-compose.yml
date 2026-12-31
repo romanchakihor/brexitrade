@@ -29,7 +29,12 @@ services:
         condition: service_healthy
     environment:
       PORT: "9000"
-      DATABASE_URL: postgres://${POSTGRES_USER:-brexitrade}:${POSTGRES_PASSWORD:-brexitrade}@postgres:5432/${POSTGRES_DB:-brexitrade}?sslmode=disable
+      PGHOST: "postgres"
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-brexitrade}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-brexitrade}
+      PGDATABASE: ${POSTGRES_DB:-brexitrade}
+      PGSSLMODE: "disable"
       ADMIN_INITIAL_USERNAME: ${ADMIN_INITIAL_USERNAME:-admin}
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
       TOKEN_SECRET: ${TOKEN_SECRET:-}
@@ -38,10 +43,11 @@ services:
     ports:
       - "${BACKEND_PORT:-9000}:9000"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:9000/api/health || exit 1"]
+      test: ["CMD", "/app/brexitrade-api", "-healthcheck"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 15
+      start_period: 25s
 
   frontend:
     build:

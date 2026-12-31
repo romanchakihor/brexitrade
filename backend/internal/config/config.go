@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -35,9 +37,33 @@ func Load() Config {
 		initPass = ""
 	}
 
+	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if dbURL == "" && strings.TrimSpace(os.Getenv("PGHOST")) != "" {
+		pgHost := getEnv("PGHOST", "localhost")
+		pgPort := getEnv("PGPORT", "5432")
+		pgUser := getEnv("PGUSER", "brexitrade")
+		pgPass, hasPass := os.LookupEnv("PGPASSWORD")
+		if !hasPass || pgPass == "" {
+			pgPass = "brexitrade"
+		}
+		pgDB := getEnv("PGDATABASE", "brexitrade")
+		pgSSL := getEnv("PGSSLMODE", "disable")
+		u := &url.URL{
+			Scheme:   "postgres",
+			User:     url.UserPassword(pgUser, pgPass),
+			Host:     net.JoinHostPort(pgHost, pgPort),
+			Path:     "/" + pgDB,
+			RawQuery: "sslmode=" + url.QueryEscape(pgSSL),
+		}
+		dbURL = u.String()
+	}
+	if dbURL == "" {
+		dbURL = "postgres://brexitrade:brexitrade@localhost:5432/brexitrade?sslmode=disable"
+	}
+
 	return Config{
 		Port:                 getEnv("PORT", getEnv("BACKEND_PORT", "9000")),
-		DatabaseURL:          getEnv("DATABASE_URL", "postgres://brexitrade:brexitrade@localhost:5432/brexitrade?sslmode=disable"),
+		DatabaseURL:          dbURL,
 		AdminInitialUsername: getEnv("ADMIN_INITIAL_USERNAME", "admin"),
 		AdminInitialPassword: initPass,
 		TokenSecret:          secret,

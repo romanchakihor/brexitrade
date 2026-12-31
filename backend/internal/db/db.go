@@ -66,7 +66,16 @@ func runMigrations(conn *sqlx.DB) error {
 		return fmt.Errorf("migrate instance: %w", err)
 	}
 
-	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+	err = m.Up()
+	var dirtyErr migrate.ErrDirty
+	if errors.As(err, &dirtyErr) {
+		prev := dirtyErr.Version - 1
+		log.Printf("[db] warning: dirty migration version %d detected; forcing version %d and retrying...", dirtyErr.Version, prev)
+		if fErr := m.Force(prev); fErr == nil {
+			err = m.Up()
+		}
+	}
+	if err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("migrate up: %w", err)
 	}
 

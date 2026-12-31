@@ -288,12 +288,25 @@ jobs:
               sed -i -E 's/^[[:space:]]*(BACKEND_PORT|PORT)[[:space:]]*=[[:space:]]*["'\'']?8080["'\'']?[[:space:]]*$/\1=9000/' .env || true
             fi
 
-            $COMPOSE_CMD up -d --build --remove-orphans
+            $DOCKER_CMD rm -f brexitrade-backend brexitrade-frontend >/dev/null 2>&1 || true
+
+            if ! $COMPOSE_CMD up -d --build --remove-orphans; then
+              echo "=== ERROR: docker compose up failed — dumping container diagnostics ==="
+              $COMPOSE_CMD ps -a || true
+              echo "--- brexitrade-backend logs ---"
+              $DOCKER_CMD logs --tail=100 brexitrade-backend || true
+              echo "--- brexitrade-postgres logs ---"
+              $DOCKER_CMD logs --tail=50 brexitrade-postgres || true
+              echo "--- brexitrade-backend health state ---"
+              $DOCKER_CMD inspect brexitrade-backend --format '{{json .State}}' || true
+              exit 1
+            fi
+
             $DOCKER_CMD image prune -f || true
             $COMPOSE_CMD ps
 
             for i in $(seq 1 25); do
-              if $DOCKER_CMD exec brexitrade-backend wget -qO- http://127.0.0.1:9000/api/health 2>/dev/null | grep -q '"ok"'; then
+              if $DOCKER_CMD exec brexitrade-backend /app/brexitrade-api -healthcheck >/dev/null 2>&1; then
                 echo "Deployment verified: brexitrade-backend is healthy!"
                 exit 0
               fi
@@ -301,6 +314,6 @@ jobs:
             done
 
             echo "WARNING: Backend healthcheck did not respond within 25s; check container logs."
-            $COMPOSE_CMD logs --tail=30 backend
+            $DOCKER_CMD logs --tail=100 brexitrade-backend || true
             exit 1
           EOF

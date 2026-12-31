@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,6 +18,26 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
+		port := strings.TrimSpace(os.Getenv("PORT"))
+		if port == "" {
+			port = "9000"
+		}
+		tr := &http.Transport{Proxy: nil}
+		client := &http.Client{Timeout: 3 * time.Second, Transport: tr}
+		resp, err := client.Get("http://127.0.0.1:" + port + "/api/health")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "healthcheck request failed: %v\n", err)
+			os.Exit(1)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			fmt.Fprintf(os.Stderr, "healthcheck status: %d\n", resp.StatusCode)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+
 	cfg := config.Load()
 
 	conn, err := db.ConnectAndMigrate(cfg.DatabaseURL)
